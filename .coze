@@ -1,5 +1,4 @@
 [project]
-project_id = "7716083847632535593"
 sub_id = "afdc0b69"
 name = "anger-experiment-platform"
 requires = ["nodejs-24", "python-3.12"]
