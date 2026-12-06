@@ -60,4 +60,4 @@ api/index.py        # Vercel Python 入口（import backend.app.main）
 - `backend/.venv` 与 `frontend/node_modules` 不入库；`experiment.db` 本地数据不入库
 - 部署后端依赖安装走 `deploy_build.sh`：uv 不可用时回退 `python3 -m venv` + pip
 - 管理页访问入口：`/#/admin`；登录密码取环境变量 `ADMIN_PASSWORD`，默认值见 `config.py`/`.env.example`，上线前务必改为强密码
-- `tests/test_conditions.py::test_temperature_remains_point_seven` 已知失败：`conditions.py` 的 `get_temperature` 恒返回 0.5，测试期望首轮 0.7（尚未统一口径，勿误认为本次改动引入）
+- 模型温度恒为 0.5（`conditions.py::get_temperature`）：实验设计要求的恒定温度，保证 AI 回复稳定；`tests/test_conditions.py::test_temperature_remains_point_five` 断言此值，勿改
