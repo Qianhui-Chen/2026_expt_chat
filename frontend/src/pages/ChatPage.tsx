@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, loadSession, saveSession, type ChatStreamDonePayload } from "../api";
 import { trackClick, usePageTracking } from "../hooks/usePageTracking";
 import { autoResizeTextarea } from "../utils/autoResizeTextarea";
+import { ReplyTimingTracker, retryReplyTimings } from "../utils/replyTiming";
 
 function renderInlineBold(text: string, keyPrefix: string): ReactNode[] {
   return [<span key={keyPrefix}>{text}</span>];
@@ -173,6 +174,8 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 export default function ChatPage() {
   const chatWindowRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const timingRef = useRef<ReplyTimingTracker | null>(null);
+  const renderedLengthRef = useRef(0);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [input, setInput] = useState("");
   const [isSupport, setIsSupport] = useState(() => loadSession()?.stance === "support");
@@ -187,6 +190,28 @@ export default function ChatPage() {
   const [latestAnimatedKey, setLatestAnimatedKey] = useState<string | null>(null);
   const [error, setError] = useState("");
   usePageTracking("chat");
+
+  useLayoutEffect(() => {
+    const tracker = timingRef.current;
+    const message = tracker && messages.find((item) => item.key === tracker.key);
+    if (message && message.content.length > renderedLengthRef.current) {
+      renderedLengthRef.current = message.content.length;
+      tracker?.rendered();
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    retryReplyTimings();
+    const visibility = () => timingRef.current?.mark(document.hidden ? "hidden" : "visible");
+    const leaving = () => timingRef.current?.mark("interrupted");
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", leaving);
+    return () => {
+      leaving();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", leaving);
+    };
+  }, []);
 
   const handleCopyCompletionId = useCallback(async () => {
     if (!completionCode) return;
@@ -287,6 +312,12 @@ export default function ChatPage() {
 
     const optimisticUserKey = `u-pending-${Date.now()}`;
     const streamingAiKey = `a-stream-${Date.now()}`;
+    const tracker = completingExperiment ? null : new ReplyTimingTracker(
+      session.session_token, nextRound, streamingAiKey,
+      session.reply_speed === "slow" ? RESPONSE_PAUSE_MS : 0, TYPEWRITER_DELAY_MS,
+    );
+    timingRef.current = tracker;
+    renderedLengthRef.current = 0;
     let startedStream = false;
     let startedTyping = false;
     let typingPromise: Promise<void> = Promise.resolve();
@@ -316,9 +347,11 @@ export default function ChatPage() {
     };
 
     const pause = async (duration = RESPONSE_PAUSE_MS) => {
+      tracker?.mark("pause_started");
       setMessages((prev) => prev.map((item) => item.key === streamingAiKey
         ? { ...item, isWaiting: true, isStreaming: false } : item));
       await new Promise<void>((resolve) => window.setTimeout(resolve, duration));
+      tracker?.mark("pause_finished");
     };
 
     const typeReplyWithTiming = async (text: string) => {
@@ -427,20 +460,25 @@ export default function ChatPage() {
           typingPromise = typingPromise.then(() => typeReplyWithTiming(delta));
         },
         onDone: async (payload) => {
+          tracker?.mark("generation_finished");
           await typingPromise;
+          tracker?.complete();
           finishStream(payload);
         },
         onError: (message) => {
+          tracker?.mark("error");
           setError(message);
           setMessages((prev) => prev.filter((item) => item.key !== streamingAiKey));
         },
       });
     } catch (err) {
+      tracker?.mark("error");
       setError(err instanceof Error ? err.message : "发送失败");
       setMessages((prev) =>
         prev.filter((item) => item.key !== optimisticUserKey && item.key !== streamingAiKey)
       );
     } finally {
+      timingRef.current = null;
       setSending(false);
     }
   };

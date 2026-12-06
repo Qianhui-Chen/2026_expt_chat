@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -35,6 +36,27 @@ class PageLeaveRequest(BaseModel):
 class ChatSendRequest(BaseModel):
     session_token: int
     message: str = Field(min_length=1, max_length=4000)
+
+
+class TimingEvent(BaseModel):
+    name: Literal["waiting_started", "first_visible", "generation_finished", "display_finished",
+                  "pause_started", "pause_finished", "hidden", "visible", "interrupted", "error"]
+    elapsed_ms: float = Field(ge=0, allow_inf_nan=False)
+
+
+class ReplyTimingRequest(BaseModel):
+    session_token: int
+    turn_id: str = Field(min_length=1, max_length=36)
+    round_number: int = Field(ge=1, le=8)
+    sequence: int = Field(ge=1)
+    status: Literal["waiting", "displaying", "completed", "interrupted", "error"]
+    sent_at: datetime
+    first_visible_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    generation_finished_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    display_finished_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    planned_delay_ms: int = Field(ge=0)
+    char_interval_ms: int = Field(gt=0)
+    events: list[TimingEvent] = Field(max_length=200)
 
 
 class ChatMessageDTO(BaseModel):

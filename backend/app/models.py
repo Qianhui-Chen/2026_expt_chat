@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -67,3 +67,26 @@ class ChatMessage(Base):
     timestamp: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     session: Mapped["UserSession"] = relationship(back_populates="chat_messages")
+
+
+class ReplyTiming(Base):
+    __tablename__ = "reply_timings"
+    __table_args__ = (UniqueConstraint("session_id", "turn_id", name="uq_reply_timing_turn"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("user_sessions.id"), index=True)
+    turn_id: Mapped[str] = mapped_column(String(36))
+    round_number: Mapped[int] = mapped_column(Integer)
+    sequence: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(24))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    first_visible_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    generation_finished_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    display_finished_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    wait_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    display_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    planned_delay_ms: Mapped[int] = mapped_column(Integer)
+    char_interval_ms: Mapped[int] = mapped_column(Integer)
+    events_json: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

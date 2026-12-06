@@ -1,4 +1,5 @@
 from datetime import datetime
+import json
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -6,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.conditions import MAX_AI_ROUNDS
 from app.database import get_db
-from app.models import ClickEvent, PageEvent
+from app.models import ClickEvent, PageEvent, ReplyTiming
 from app.schemas import (
     ChatHistoryResponse,
     ChatMessageDTO,
@@ -15,6 +16,7 @@ from app.schemas import (
     ClickEventRequest,
     PageEnterRequest,
     PageLeaveRequest,
+    ReplyTimingRequest,
     SessionResponse,
     StartSessionRequest,
     StartSessionResponse,
@@ -30,6 +32,40 @@ from app.services import (
 )
 
 router = APIRouter(prefix="/api")
+
+
+@router.post("/events/reply-timing")
+def log_reply_timing(payload: ReplyTimingRequest, db: Session = Depends(get_db)):
+    try:
+        get_session_by_token(db, payload.session_token)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if (payload.first_visible_ms is not None and payload.display_finished_ms is not None
+            and payload.display_finished_ms < payload.first_visible_ms):
+        raise HTTPException(status_code=422, detail="显示完成时间不能早于首字时间")
+    values = payload.model_dump(exclude={"session_token", "events"})
+    values["session_id"] = payload.session_token
+    values["wait_ms"] = payload.first_visible_ms
+    values["total_ms"] = payload.display_finished_ms
+    values["display_ms"] = (
+        payload.display_finished_ms - payload.first_visible_ms
+        if payload.display_finished_ms is not None and payload.first_visible_ms is not None else None
+    )
+    values["events_json"] = json.dumps([event.model_dump() for event in payload.events], ensure_ascii=False)
+    # 原子写入：多个埋点请求乱序到达时，旧快照不能覆盖完成记录。
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    statement = insert(ReplyTiming).values(**values)
+    statement = statement.on_conflict_do_update(
+        index_elements=["session_id", "turn_id"],
+        set_={key: getattr(statement.excluded, key) for key in values if key not in {"session_id", "turn_id"}},
+        where=ReplyTiming.sequence < statement.excluded.sequence,
+    )
+    db.execute(statement)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/config")
