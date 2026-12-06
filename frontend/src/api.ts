@@ -1,3 +1,5 @@
+import { apiUrl } from "./utils/apiUrl";
+
 export interface SessionState {
   session_token: number;
   attempt_number: number;
@@ -65,7 +67,7 @@ export interface AppConfig {
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetch(apiUrl(url), {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });
@@ -80,7 +82,15 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(`请求失败（HTTP ${response.status}）`);
   }
-  return response.json() as Promise<T>;
+  const body = await response.text();
+  if (!body.trim()) {
+    throw new Error(`接口返回空内容（HTTP ${response.status}），请检查前端 VITE_API_BASE_URL 是否指向后端 Web Service，并确认后端部署成功。`);
+  }
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    throw new Error("接口未返回有效 JSON，请检查 API 地址是否误指向 Static Site，以及后端运行日志。");
+  }
 }
 
 function parseSseBlock(block: string): { event: string; data: string } | null {
@@ -140,7 +150,7 @@ export const api = {
     callbacks: ChatStreamCallbacks,
     signal?: AbortSignal
   ) => {
-    const response = await fetch("/api/chat/send-stream", {
+    const response = await fetch(apiUrl("/api/chat/send-stream"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_token, message }),
@@ -158,6 +168,9 @@ export const api = {
       throw new Error(messageText);
     }
 
+    if (!response.headers.get("content-type")?.includes("text/event-stream")) {
+      throw new Error("聊天接口未返回流式数据，请检查 VITE_API_BASE_URL 与后端部署。");
+    }
     if (!response.body) {
       const err = "流式响应不可用";
       callbacks.onError?.(err);
@@ -167,6 +180,7 @@ export const api = {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let receivedDone = false;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -203,6 +217,7 @@ export const api = {
             callbacks.onToken?.(String(payload.delta ?? ""));
             break;
           case "done": {
+            receivedDone = true;
             const donePayload = JSON.parse(parsed.data) as ChatStreamDonePayload;
             await callbacks.onDone?.(donePayload);
             break;
@@ -216,6 +231,9 @@ export const api = {
             break;
         }
       }
+    }
+    if (!receivedDone) {
+      throw new Error("回复连接提前结束，请检查后端运行日志后重试。");
     }
   },
 };

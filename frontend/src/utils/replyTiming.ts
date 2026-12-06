@@ -1,3 +1,5 @@
+import { apiUrl } from "./apiUrl";
+
 type TimingEventName = "waiting_started" | "first_visible" | "generation_finished" |
   "display_finished" | "pause_started" | "pause_finished" | "hidden" | "visible" | "interrupted" | "error";
 
@@ -27,7 +29,7 @@ function save(queue: Record<string, TimingPayload>) {
 async function deliver(payload: TimingPayload) {
   const key = payload.session_token + ":" + payload.turn_id;
   try {
-    const response = await fetch("/api/events/reply-timing", {
+    const response = await fetch(apiUrl("/api/events/reply-timing"), {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload), keepalive: true,
     });
