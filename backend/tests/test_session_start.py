@@ -4,9 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
-from app.services import resolve_completion_code, start_anonymous_session
-from app.models import UserSession
-from app.conditions import emotion_to_iv, position_to_iv
+from app.services import resolve_completion_code, start_session_from_entry_code
 
 
 class SessionStartTests(unittest.TestCase):
@@ -15,72 +13,35 @@ class SessionStartTests(unittest.TestCase):
         Base.metadata.create_all(bind=self.engine)
         self.Session = sessionmaker(bind=self.engine)
 
-    def test_start_session_assigns_completion_code(self):
+    def test_entry_codes_map_to_requested_conditions(self):
+        expected = {
+            "1": ("support", "fast", "CB001"),
+            "2": ("support", "slow", "CB002"),
+            "3": ("oppose", "fast", "CB003"),
+            "4": ("oppose", "slow", "CB004"),
+        }
         with self.Session() as db:
-            session, condition = start_anonymous_session(db)
+            for entry_code, condition_values in expected.items():
+                session, condition = start_session_from_entry_code(db, entry_code)
+                self.assertEqual(
+                    (condition.stance, condition.reply_speed, condition.completion_code),
+                    condition_values,
+                )
+                self.assertEqual(resolve_completion_code(db, session), condition_values[2])
 
-        self.assertRegex(session.completion_code or "", r"^[AB]\d{3}$")
-        self.assertEqual(session.user_id, session.completion_code)
-        self.assertEqual(condition.user_id, session.completion_code)
-
-    def test_code_matches_condition(self):
+    def test_multiple_people_can_use_the_same_entry_code(self):
         with self.Session() as db:
-            session, condition = start_anonymous_session(db)
+            first, _ = start_session_from_entry_code(db, "1")
+            second, _ = start_session_from_entry_code(db, "1")
+            first_id, second_id = first.user_id, second.user_id
+            first_code, second_code = first.completion_code, second.completion_code
+        self.assertNotEqual(first_id, second_id)
+        self.assertEqual(first_code, "CB001")
+        self.assertEqual(second_code, "CB001")
 
-        code = session.completion_code or ""
-        number = int(code[1:])
-        letter = code[0]
-
-        if letter == "A":
-            self.assertEqual(session.emotion, 0)
-            self.assertEqual(condition.emotion, "ingroup")
-            self.assertTrue(condition.is_anger)
-        else:
-            self.assertEqual(session.emotion, 1)
-            self.assertEqual(condition.emotion, "outgroup")
-            self.assertFalse(condition.is_anger)
-
-        if number % 2 == 1:
-            self.assertEqual(session.position, 0)
-            self.assertEqual(condition.position, "early_advice")
-            self.assertEqual(condition.advice_style, "early_advice")
-            self.assertEqual(condition.bot_type, "early_advice")
-        else:
-            self.assertEqual(session.position, 1)
-            self.assertEqual(condition.position, "late_advice")
-            self.assertEqual(condition.advice_style, "late_advice")
-            self.assertEqual(condition.bot_type, "late_advice")
-
-    def test_balanced_assignment_spreads_groups(self):
-        with self.Session() as db:
-            groups = set()
-            for _ in range(8):
-                session, condition = start_anonymous_session(db)
-                groups.add((condition.emotion, condition.position))
-
-        self.assertEqual(len(groups), 4)
-
-    def test_resolve_completion_code_repairs_legacy_numeric_id(self):
-        with self.Session() as db:
-            session = UserSession(
-                user_id="213",
-                completion_code="213",
-                emotion=emotion_to_iv("ingroup"),
-                position=position_to_iv("early_advice"),
-                emotion_label="ingroup",
-                position_label="early_advice",
-                attempt_number=1,
-            )
-            db.add(session)
-            db.commit()
-            db.refresh(session)
-
-            code = resolve_completion_code(db, session)
-
-        self.assertRegex(code, r"^A\d{3}$")
-        self.assertEqual(int(code[1:]) % 2, 1)
-        self.assertEqual(session.user_id, code)
-        self.assertEqual(session.completion_code, code)
+    def test_invalid_entry_code_is_rejected(self):
+        with self.Session() as db, self.assertRaises(ValueError):
+            start_session_from_entry_code(db, "5")
 
 
 if __name__ == "__main__":

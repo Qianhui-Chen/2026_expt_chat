@@ -1,19 +1,19 @@
 export interface SessionState {
   session_token: number;
   attempt_number: number;
-  is_anger: boolean;
-  bot_type: "early_advice" | "late_advice";
-  completion_code: string;
+  stance: "support" | "oppose";
+  reply_speed: "fast" | "slow";
+  completion_code?: string | null;
 }
 
 export interface SessionResponse {
   attempt_number: number;
-  is_anger: boolean;
-  bot_type: "early_advice" | "late_advice";
+  stance: "support" | "oppose";
+  reply_speed: "fast" | "slow";
   ai_round_count: number;
   chat_finished: boolean;
   experiment_finished: boolean;
-  completion_code: string;
+  completion_code: string | null;
 }
 
 export interface ChatMessageDTO {
@@ -27,7 +27,8 @@ export interface ChatHistoryResponse {
   messages: ChatMessageDTO[];
   ai_round_count: number;
   chat_finished: boolean;
-  is_anger: boolean;
+  stance: "support" | "oppose";
+  reply_speed: "fast" | "slow";
 }
 
 export interface ChatSendResponse {
@@ -35,14 +36,20 @@ export interface ChatSendResponse {
   ai_message: ChatMessageDTO | null;
   ai_round_count: number;
   chat_finished: boolean;
-  is_anger: boolean;
+  experiment_finished: boolean;
+  completion_code: string | null;
+  stance: "support" | "oppose";
+  reply_speed: "fast" | "slow";
 }
 
 export interface ChatStreamDonePayload {
   ai_message: ChatMessageDTO | null;
   ai_round_count: number;
   chat_finished: boolean;
-  is_anger: boolean;
+  experiment_finished: boolean;
+  completion_code: string | null;
+  stance: "support" | "oppose";
+  reply_speed: "fast" | "slow";
 }
 
 export interface ChatStreamCallbacks {
@@ -98,17 +105,13 @@ function parseSseBlock(block: string): { event: string; data: string } | null {
 
 export const api = {
   getConfig: () => request<AppConfig>("/api/config"),
-  startSession: () =>
+  startSession: (entry_code: string) =>
     request<SessionState>("/api/session/start", {
       method: "POST",
+      body: JSON.stringify({ entry_code }),
     }),
   getSession: (session_token: number) =>
     request<SessionResponse>(`/api/session/${session_token}`),
-  completeExperiment: (session_token: number) =>
-    request<{ ok: boolean; completion_code: string }>("/api/experiment/complete", {
-      method: "POST",
-      body: JSON.stringify({ session_token }),
-    }),
   logClick: (session_token: number, page: string, element: string) =>
     request<{ ok: boolean }>("/api/events/click", {
       method: "POST",
@@ -228,28 +231,10 @@ export function loadSession(): SessionState | null {
   const raw = localStorage.getItem(SESSION_KEY);
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as SessionState;
-    return {
-      ...parsed,
-      bot_type: normalizeAdviceStyle(parsed.bot_type, parsed.completion_code),
-    };
+    return JSON.parse(raw) as SessionState;
   } catch {
     return null;
   }
-}
-
-/** 优先用后端 bot_type；缺失时按完成码奇偶推断（奇 early / 偶 late）。 */
-export function normalizeAdviceStyle(
-  botType: string | undefined,
-  completionCode: string | undefined
-): "early_advice" | "late_advice" {
-  if (botType === "early_advice" || botType === "generic") return "early_advice";
-  if (botType === "late_advice" || botType === "contingent") return "late_advice";
-  const number = Number.parseInt((completionCode ?? "").slice(1), 10);
-  if (Number.isFinite(number)) {
-    return number % 2 === 1 ? "early_advice" : "late_advice";
-  }
-  return "early_advice";
 }
 
 export function clearSession() {
@@ -262,7 +247,7 @@ function isSessionMissingError(err: unknown): boolean {
   return /会话不存在|HTTP 404|404/.test(message);
 }
 
-export async function ensureActiveSession(): Promise<SessionState> {
+export async function refreshActiveSession(): Promise<SessionState | null> {
   const existing = loadSession();
   if (existing) {
     try {
@@ -271,8 +256,8 @@ export async function ensureActiveSession(): Promise<SessionState> {
         const session: SessionState = {
           session_token: existing.session_token,
           attempt_number: data.attempt_number,
-          is_anger: data.is_anger,
-          bot_type: normalizeAdviceStyle(data.bot_type, data.completion_code),
+          stance: data.stance,
+          reply_speed: data.reply_speed,
           completion_code: data.completion_code,
         };
         saveSession(session);
@@ -286,17 +271,10 @@ export async function ensureActiveSession(): Promise<SessionState> {
       } else {
         return {
           ...existing,
-          bot_type: normalizeAdviceStyle(existing.bot_type, existing.completion_code),
         };
       }
     }
   }
 
-  const started = await api.startSession();
-  const normalized: SessionState = {
-    ...started,
-    bot_type: normalizeAdviceStyle(started.bot_type, started.completion_code),
-  };
-  saveSession(normalized);
-  return normalized;
+  return null;
 }

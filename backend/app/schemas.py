@@ -3,21 +3,15 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
+class StartSessionRequest(BaseModel):
+    entry_code: str = Field(min_length=1, max_length=1)
+
+
 class StartSessionResponse(BaseModel):
     session_token: int
     attempt_number: int
-    is_anger: bool
-    bot_type: str
-    completion_code: str
-
-
-class CompleteExperimentRequest(BaseModel):
-    session_token: int
-
-
-class CompleteExperimentResponse(BaseModel):
-    ok: bool
-    completion_code: str
+    stance: str
+    reply_speed: str
 
 
 class ClickEventRequest(BaseModel):
@@ -54,7 +48,8 @@ class ChatHistoryResponse(BaseModel):
     messages: list[ChatMessageDTO]
     ai_round_count: int
     chat_finished: bool
-    is_anger: bool
+    stance: str
+    reply_speed: str
 
 
 class ChatSendResponse(BaseModel):
@@ -62,14 +57,17 @@ class ChatSendResponse(BaseModel):
     ai_message: ChatMessageDTO | None = None
     ai_round_count: int
     chat_finished: bool
-    is_anger: bool
+    experiment_finished: bool
+    completion_code: str | None = None
+    stance: str
+    reply_speed: str
 
 
 class SessionResponse(BaseModel):
     attempt_number: int
-    is_anger: bool
-    bot_type: str
+    stance: str
+    reply_speed: str
     ai_round_count: int
     chat_finished: bool
     experiment_finished: bool
-    completion_code: str
+    completion_code: str | None = None

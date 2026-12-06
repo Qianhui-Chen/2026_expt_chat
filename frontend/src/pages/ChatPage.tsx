@@ -1,19 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, loadSession, saveSession, type ChatStreamDonePayload } from "../api";
-import { getChatIntroPrompt } from "../content/chatIntro";
-import { splitBoldSegments } from "../content/meet";
-import { useTopBarActions } from "../context/TopBarActionsContext";
 import { trackClick, usePageTracking } from "../hooks/usePageTracking";
 import { autoResizeTextarea } from "../utils/autoResizeTextarea";
 
 function renderInlineBold(text: string, keyPrefix: string): ReactNode[] {
-  return splitBoldSegments(text).map((segment, index) =>
-    segment.bold ? (
-      <strong key={`${keyPrefix}-${index}`}>{segment.text}</strong>
-    ) : (
-      <span key={`${keyPrefix}-${index}`}>{segment.text}</span>
-    )
-  );
+  return [<span key={keyPrefix}>{text}</span>];
 }
 
 function renderMessageContent(text: string): ReactNode {
@@ -62,29 +53,25 @@ function renderMessageContent(text: string): ReactNode {
 interface MessageBubbleProps {
   role: string;
   content: string;
-  isAnger: boolean;
+  isSupport: boolean;
   animate?: boolean;
-  isThinking?: boolean;
-  thinkingLabel?: string;
-  thinkingVariant?: "tool" | "companion";
   isStreaming?: boolean;
+  isWaiting?: boolean;
 }
 
 function MessageBubble({
   role,
   content,
-  isAnger,
+  isSupport,
   animate = false,
-  isThinking = false,
-  thinkingLabel = "思考中",
-  thinkingVariant = "tool",
   isStreaming = false,
+  isWaiting = false,
 }: MessageBubbleProps) {
   const isAssistant = role === "assistant";
   const hasAngerOutput = isStreaming || content.length > 0;
-  const showAngerStyle = isAssistant && isAnger && !isThinking && hasAngerOutput;
+  const showAngerStyle = isAssistant && isSupport && hasAngerOutput;
 
-  if (isAssistant && !content && !isThinking && !isStreaming) {
+  if (isAssistant && !content && !isStreaming && !isWaiting) {
     return null;
   }
 
@@ -92,38 +79,31 @@ function MessageBubble({
     "message-bubble",
     isAssistant ? "ai-bubble" : "user-bubble",
     showAngerStyle ? "anger-bubble" : "",
-    isThinking ? "thinking-bubble" : "",
     isStreaming && showAngerStyle ? "anger-streaming" : "",
     animate && showAngerStyle ? "anger-animate anger-enter" : "",
-    animate && isAssistant && !isAnger ? "neutral-animate" : "",
+    animate && isAssistant && !isSupport ? "neutral-animate" : "",
   ]
     .filter(Boolean)
     .join(" ");
 
   const bubble = (
     <div className={bubbleClasses}>
-      {isThinking ? (
-        <div className={`thinking-chip thinking-chip--${thinkingVariant}`}>
-          <p className="thinking-text" aria-live="polite">
-            {thinkingLabel}
-            <span className="thinking-dots" aria-hidden="true">
-              <span>.</span>
-              <span>.</span>
-              <span>.</span>
-            </span>
-          </p>
-        </div>
-      ) : (
-        <div className="message-body">
-          {renderMessageContent(content)}
-          {isStreaming && (
-            <span
-              className={`streaming-cursor${showAngerStyle ? " anger-cursor" : ""}`}
-              aria-hidden="true"
-            />
-          )}
-        </div>
-      )}
+      <div className="message-body">
+        {isStreaming
+          ? <span className="streaming-text">{content}</span>
+          : renderMessageContent(content)}
+        {isWaiting && (
+          <span className="reply-waiting-dots" role="status" aria-label="等待回复">
+            <span /><span /><span />
+          </span>
+        )}
+        {isStreaming && (
+          <span
+            className={`streaming-cursor${showAngerStyle ? " anger-cursor" : ""}`}
+            aria-hidden="true"
+          />
+        )}
+      </div>
     </div>
   );
 
@@ -137,6 +117,7 @@ function MessageBubble({
 
   return (
     <div className="message-row assistant">
+      <span className="study-avatar" aria-hidden="true">C</span>
       <div className="assistant-message-wrap">
         {bubble}
       </div>
@@ -163,14 +144,14 @@ type ChatMessageItem = {
   content: string;
   round_number: number | null;
   key: string;
-  isThinking?: boolean;
-  thinkingLabel?: string;
   isStreaming?: boolean;
+  isWaiting?: boolean;
 };
 
 const MAX_INTRO_LENGTH = 80;
-const FINISH_MODAL_COUNTDOWN_SEC = 8;
-const TYPEWRITER_DELAY_MS = 4;
+const TYPEWRITER_DELAY_MS = 40;
+const RESPONSE_PAUSE_MS = 7000;
+const FINAL_PARAGRAPH_PAUSE_MS = 6000;
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -190,54 +171,22 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 }
 
 export default function ChatPage() {
-  const { setTopBarAction } = useTopBarActions();
   const chatWindowRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const autoOpenedForFinishRef = useRef(false);
-  const finishCountdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [input, setInput] = useState("");
-  const [isAnger, setIsAnger] = useState(() => loadSession()?.is_anger ?? false);
+  const [isSupport, setIsSupport] = useState(() => loadSession()?.stance === "support");
   const [aiRoundCount, setAiRoundCount] = useState(0);
   const [maxRounds, setMaxRounds] = useState(8);
   const [chatFinished, setChatFinished] = useState(false);
   const [experimentFinished, setExperimentFinished] = useState(false);
   const [completionCode, setCompletionCode] = useState<string | null>(null);
-  const [showCompletionModal, setShowCompletionModal] = useState(false);
-  const [finishCountdown, setFinishCountdown] = useState<number | null>(null);
   const [idCopied, setIdCopied] = useState(false);
-  const [gettingId, setGettingId] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [latestAnimatedKey, setLatestAnimatedKey] = useState<string | null>(null);
   const [error, setError] = useState("");
   usePageTracking("chat");
-
-  const handleGetCompletionId = useCallback(async () => {
-    const session = loadSession();
-    if (!session || gettingId) return;
-
-    if (experimentFinished && completionCode) {
-      setShowCompletionModal(true);
-      return;
-    }
-
-    setGettingId(true);
-    setError("");
-    try {
-      await trackClick("chat", "get-completion-id");
-      const result = await api.completeExperiment(session.session_token);
-      const code = result.completion_code || session.completion_code;
-      setCompletionCode(code);
-      saveSession({ ...session, completion_code: code });
-      setExperimentFinished(true);
-      setShowCompletionModal(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "获取 ID 失败");
-    } finally {
-      setGettingId(false);
-    }
-  }, [gettingId, completionCode, experimentFinished]);
 
   const handleCopyCompletionId = useCallback(async () => {
     if (!completionCode) return;
@@ -252,104 +201,16 @@ export default function ChatPage() {
     }
   }, [completionCode]);
 
-  const handleOpenCompletionModal = useCallback(() => {
-    setShowCompletionModal(true);
-    void trackClick("chat", "reopen-completion-modal");
-  }, []);
-
-  // 第 8 轮结束后：先 8 秒倒计时，再自动弹出实验结束弹窗（仅一次）
-  useEffect(() => {
-    if (!chatFinished || autoOpenedForFinishRef.current) return;
-
-    setFinishCountdown(FINISH_MODAL_COUNTDOWN_SEC);
-    finishCountdownTimerRef.current = setInterval(() => {
-      setFinishCountdown((prev) => {
-        if (prev === null || prev <= 1) {
-          if (finishCountdownTimerRef.current) {
-            clearInterval(finishCountdownTimerRef.current);
-            finishCountdownTimerRef.current = null;
-          }
-          autoOpenedForFinishRef.current = true;
-          setShowCompletionModal(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => {
-      if (finishCountdownTimerRef.current) {
-        clearInterval(finishCountdownTimerRef.current);
-        finishCountdownTimerRef.current = null;
-      }
-    };
-  }, [chatFinished]);
-
-  // 关闭弹窗后：导航栏上方可再次查看 / 获取 ID（倒计时期间不显示）
-  useEffect(() => {
-    const waitingToOpen =
-      finishCountdown !== null && finishCountdown > 0 && !showCompletionModal;
-    if (!chatFinished || showCompletionModal || waitingToOpen) {
-      setTopBarAction(null);
-      return;
-    }
-
-    const hasId = Boolean(experimentFinished && completionCode);
-    setTopBarAction(
-      <button
-        type="button"
-        className="btn-pill meet-next-btn meet-next-btn--ready chat-get-id-btn"
-        onClick={() => {
-          if (hasId) {
-            handleOpenCompletionModal();
-          } else {
-            setShowCompletionModal(true);
-          }
-        }}
-      >
-        {hasId ? "查看我的ID" : "实验结束，点击获取ID"}
-      </button>
-    );
-
-    return () => setTopBarAction(null);
-  }, [
-    chatFinished,
-    showCompletionModal,
-    finishCountdown,
-    experimentFinished,
-    completionCode,
-    handleOpenCompletionModal,
-    setTopBarAction,
-  ]);
-
   useEffect(() => {
     const session = loadSession();
     if (!session) return;
 
-    void Promise.all([
-      api.getConfig(),
-      api.getChatHistory(session.session_token),
-      api.getSession(session.session_token),
-    ])
-      .then(([config, history, sessionInfo]) => {
-        setMaxRounds(config.max_ai_rounds);
-        setIsAnger(history.is_anger);
+    void api
+      .getChatHistory(session.session_token)
+      .then((history) => {
+        setIsSupport(history.stance === "support");
         setAiRoundCount(history.ai_round_count);
         setChatFinished(history.chat_finished);
-        if (sessionInfo.completion_code) {
-          setCompletionCode(sessionInfo.completion_code);
-          const stored = loadSession();
-          if (stored) {
-            saveSession({ ...stored, completion_code: sessionInfo.completion_code });
-          }
-        }
-        if (sessionInfo.experiment_finished) {
-          setExperimentFinished(true);
-        }
-        // 刷新进入已结束会话：已拿过 ID 则不强制弹窗，只留顶栏入口
-        if (history.chat_finished && sessionInfo.experiment_finished) {
-          autoOpenedForFinishRef.current = true;
-        }
         setMessages(
           history.messages
             .filter(
@@ -365,6 +226,26 @@ export default function ChatPage() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : "加载失败"))
       .finally(() => setLoading(false));
+
+    // 非关键配置和完成状态在后台补充，不阻塞聊天界面显示。
+    void api.getConfig().then((config) => setMaxRounds(config.max_ai_rounds)).catch(() => {});
+    void api
+      .getSession(session.session_token)
+      .then((sessionInfo) => {
+        if (sessionInfo.completion_code) {
+          setCompletionCode(sessionInfo.completion_code);
+          const stored = loadSession();
+          if (stored) {
+            saveSession({ ...stored, completion_code: sessionInfo.completion_code });
+          }
+        }
+        if (sessionInfo.experiment_finished) {
+          setExperimentFinished(true);
+        }
+        setIsSupport(sessionInfo.stance === "support");
+        if (sessionInfo.chat_finished) setChatFinished(true);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -372,11 +253,16 @@ export default function ChatPage() {
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, sending]);
+  }, [messages, sending, experimentFinished, completionCode]);
 
   useEffect(() => {
     autoResizeTextarea(textareaRef.current);
   }, [input]);
+
+  useEffect(() => {
+    if (loading || sending || chatFinished) return;
+    textareaRef.current?.focus({ preventScroll: true });
+  }, [loading, sending, chatFinished]);
 
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(event.target.value);
@@ -389,6 +275,9 @@ export default function ChatPage() {
 
     const session = loadSession();
     if (!session) return;
+    const completingExperiment = aiRoundCount >= maxRounds;
+    const nextRound = aiRoundCount + 1;
+    const sentAt = performance.now();
 
     const hasUserMessages = messages.some((item) => item.role === "user");
     if (!hasUserMessages && trimmed.length > MAX_INTRO_LENGTH) {
@@ -399,6 +288,7 @@ export default function ChatPage() {
     const optimisticUserKey = `u-pending-${Date.now()}`;
     const streamingAiKey = `a-stream-${Date.now()}`;
     let startedStream = false;
+    let startedTyping = false;
     let typingPromise: Promise<void> = Promise.resolve();
 
     const appendAssistantTokens = (delta: string) => {
@@ -407,8 +297,8 @@ export default function ChatPage() {
           item.key === streamingAiKey
             ? {
                 ...item,
-                isThinking: false,
                 isStreaming: true,
+                isWaiting: false,
                 content: item.content + delta,
               }
             : item
@@ -419,18 +309,49 @@ export default function ChatPage() {
     const typeAssistantText = async (text: string) => {
       for (const char of Array.from(text)) {
         appendAssistantTokens(char);
-        if (!/\s/.test(char)) {
-          await new Promise<void>((resolve) => {
-            window.setTimeout(resolve, TYPEWRITER_DELAY_MS);
-          });
-        }
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, TYPEWRITER_DELAY_MS);
+        });
       }
+    };
+
+    const pause = async (duration = RESPONSE_PAUSE_MS) => {
+      setMessages((prev) => prev.map((item) => item.key === streamingAiKey
+        ? { ...item, isWaiting: true, isStreaming: false } : item));
+      await new Promise<void>((resolve) => window.setTimeout(resolve, duration));
+    };
+
+    const typeReplyWithTiming = async (text: string) => {
+      if (nextRound === maxRounds) {
+        if (session.reply_speed === "fast") {
+          await typeAssistantText(text);
+          return;
+        }
+        const splitAt = text.indexOf("\n\n");
+        const firstPart = splitAt >= 0 ? text.slice(0, splitAt) : text;
+        const remaining = splitAt >= 0 ? text.slice(splitAt) : "";
+        await pause(Math.max(0, RESPONSE_PAUSE_MS - (performance.now() - sentAt)));
+        await typeAssistantText(firstPart);
+        await pause(FINAL_PARAGRAPH_PAUSE_MS);
+        if (remaining) await typeAssistantText(remaining);
+        return;
+      }
+      if (!startedTyping && session.reply_speed === "slow") {
+        await pause(Math.max(0, RESPONSE_PAUSE_MS - (performance.now() - sentAt)));
+      }
+      startedTyping = true;
+      await typeAssistantText(text);
     };
 
     const finishStream = (payload: ChatStreamDonePayload) => {
       setAiRoundCount(payload.ai_round_count);
-      setIsAnger(payload.is_anger);
+      setIsSupport(payload.stance === "support");
       setChatFinished(payload.chat_finished);
+      if (payload.experiment_finished && payload.completion_code) {
+        setExperimentFinished(true);
+        setCompletionCode(payload.completion_code);
+        saveSession({ ...session, completion_code: payload.completion_code });
+      }
 
       if (!payload.ai_message?.content) {
         setMessages((prev) => prev.filter((item) => item.key !== streamingAiKey));
@@ -445,15 +366,15 @@ export default function ChatPage() {
                 role: payload.ai_message!.role,
                 content: payload.ai_message!.content,
                 round_number: payload.ai_message!.round_number,
-                key: payload.is_anger ? streamingAiKey : finalKey,
-                isThinking: false,
+                key: payload.stance === "support" ? streamingAiKey : finalKey,
                 isStreaming: false,
+                isWaiting: false,
               }
             : item
         )
       );
       if (!startedStream) {
-        setLatestAnimatedKey(payload.is_anger ? streamingAiKey : finalKey);
+        setLatestAnimatedKey(payload.stance === "support" ? streamingAiKey : finalKey);
       }
     };
 
@@ -470,15 +391,14 @@ export default function ChatPage() {
         round_number: null,
         key: optimisticUserKey,
       },
-      {
+      ...(completingExperiment ? [] : [{
         role: "assistant",
         content: "",
         round_number: null,
         key: streamingAiKey,
-        isThinking: true,
-        thinkingLabel: "思考中",
         isStreaming: false,
-      },
+        isWaiting: true,
+      }]),
     ]);
 
     try {
@@ -500,11 +420,11 @@ export default function ChatPage() {
         onToken: (delta) => {
           if (!startedStream) {
             startedStream = true;
-            if (isAnger) {
+            if (isSupport) {
               setLatestAnimatedKey(streamingAiKey);
             }
           }
-          typingPromise = typingPromise.then(() => typeAssistantText(delta));
+          typingPromise = typingPromise.then(() => typeReplyWithTiming(delta));
         },
         onDone: async (payload) => {
           await typingPromise;
@@ -542,14 +462,19 @@ export default function ChatPage() {
 
   const hasUserMessages = messages.some((message) => message.role === "user");
   const isIntroPhase = !hasUserMessages && !chatFinished;
-  const introPrompt = getChatIntroPrompt(isAnger);
-
+  const progress = (
+    <div className="study-progress" aria-live="polite">
+      <span>{aiRoundCount >= maxRounds ? "对话已完成" : `AI 回复进度：${aiRoundCount}/${maxRounds}`}</span>
+    </div>
+  );
   if (isIntroPhase) {
     return (
       <section className="flow-page chat-page chat-intro-page">
+        {progress}
         <div className="chat-main">
         <div className="chat-intro">
-          <p className="chat-intro-prompt">{introPrompt}</p>
+          <span className="study-avatar study-avatar--intro" aria-hidden="true">C</span>
+          <h1 className="chat-intro-title">请简要描述你对这次矛盾的看法和感受</h1>
           <div className="chat-input-bar chat-intro-input-bar">
             <textarea
               ref={textareaRef}
@@ -560,7 +485,7 @@ export default function ChatPage() {
               rows={1}
               maxLength={MAX_INTRO_LENGTH}
               disabled={sending}
-              aria-label={introPrompt}
+              aria-label="请简要描述你对这次矛盾的看法和感受"
             />
             <button
               type="button"
@@ -582,11 +507,10 @@ export default function ChatPage() {
     );
   }
 
-  const thinkingVariant = isAnger ? "companion" : "tool";
-
   return (
     <>
       <section className="flow-page chat-page">
+        {progress}
         <div className="chat-main">
         <div className="chat-window" ref={chatWindowRef}>
           {messages.map((message) => (
@@ -594,25 +518,34 @@ export default function ChatPage() {
               key={message.key}
               role={message.role}
               content={message.content}
-              isAnger={isAnger}
+              isSupport={isSupport}
               animate={message.key === latestAnimatedKey}
-              isThinking={message.isThinking}
-              thinkingLabel={message.thinkingLabel}
-              thinkingVariant={thinkingVariant}
               isStreaming={message.isStreaming}
+              isWaiting={message.isWaiting}
             />
           ))}
+          {experimentFinished && completionCode && (
+            <div className="message-row assistant">
+              <span className="study-avatar" aria-hidden="true">C</span>
+              <div className="assistant-message-wrap">
+                <section className="chat-completion-card" aria-label="实验结束" aria-live="polite">
+                  <h2>实验结束</h2>
+                  <p>请复制机器人验证码并返回问卷。</p>
+                  <p className="completion-code-value">{completionCode}</p>
+                  <button type="button" className="btn-primary"
+                    onClick={() => void handleCopyCompletionId()}>
+                    {idCopied ? "已复制" : "复制验证码"}
+                  </button>
+                </section>
+              </div>
+            </div>
+          )}
         </div>
         {error && <p className="error-text chat-error">{error}</p>}
         <div className="chat-composer">
-          {!chatFinished && (
-            <p className="chat-input-hint">请输入你的问题</p>
-          )}
           {chatFinished && (
             <p className="chat-input-hint chat-input-hint-muted" aria-live="polite">
-              {finishCountdown !== null && finishCountdown > 0
-                ? `聊天已结束，请等待【${finishCountdown}】`
-                : "聊天已结束"}
+              实验已结束
             </p>
           )}
           <div className="chat-input-bar">
@@ -636,61 +569,10 @@ export default function ChatPage() {
               <SendIcon />
             </button>
           </div>
-          <p className="chat-progress" aria-live="polite">
-            {sending ? "正在回复…" : `AI 回复进度：${aiRoundCount}/${maxRounds}`}
-          </p>
         </div>
         </div>
       </section>
 
-      {showCompletionModal && (
-        <div className="modal-backdrop" role="presentation">
-          <div
-            className="modal-card completion-code-card"
-            role="dialog"
-            aria-modal="true"
-            aria-label="实验结束"
-          >
-            <h2 className="modal-title">实验结束</h2>
-            {experimentFinished && completionCode ? (
-              <>
-                <p className="completion-code-message">
-                  请复制您的 ID，填入刚才的问卷并继续完成后测题目，感谢您的配合。
-                </p>
-                <p className="completion-code-value">{completionCode}</p>
-                <button
-                  type="button"
-                  className="btn-pill btn-pill-nav completion-code-copy"
-                  onClick={() => void handleCopyCompletionId()}
-                >
-                  {idCopied ? "已复制" : "复制我的ID"}
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="completion-code-message">
-                  八轮对话已完成。请点击下方按钮获取您的实验 ID，复制后回到问卷界面继续完成后测。
-                </p>
-                <button
-                  type="button"
-                  className="btn-pill meet-next-btn meet-next-btn--ready completion-code-copy"
-                  onClick={() => void handleGetCompletionId()}
-                  disabled={gettingId}
-                >
-                  {gettingId ? "获取中..." : "点击获取ID"}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="modal-close-text-btn"
-              onClick={() => setShowCompletionModal(false)}
-            >
-              关闭窗口，查看聊天记录
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 }

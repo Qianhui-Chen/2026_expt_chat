@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Catamaran:wght@400;500;600&family=Inter:wght@400;500&display=swap");
+/* Use local system fonts so the experiment has no external font-loading delay. */
 
 :root {
   --bg-cream: #fbfffc;
@@ -38,6 +38,302 @@
   --top-btn-height: 46px;
   --top-btn-radius: 28px;
   --top-bar-padding-x: 28px;
+}
+
+/* Shared visual language for the three study screens. */
+.study-shell {
+  --bg-cream: #f5f8f6;
+  --text-main: #19241f;
+  --text-muted: #6c7872;
+  --primary-blue: #2d705e;
+  --primary-blue-send: #2d705e;
+  --anger-border-strong: #2d705e;
+  --font-display: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-ui: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  background: var(--bg-cream);
+  font-family: var(--font-ui);
+  color: var(--text-main);
+}
+
+.study-shell .top-bar {
+  height: auto;
+  min-height: 0;
+  background: transparent;
+}
+.study-shell .top-bar:not(:has(button)) { display: none; }
+.study-shell .top-bar:has(button) { padding: 12px 24px; }
+.study-shell .page-content { min-height: 100dvh; }
+
+.study-shell .login-page { padding: 32px 20px; }
+.study-shell .login-stack {
+  width: min(600px, 100%);
+  padding: clamp(32px, 5vw, 58px);
+  align-items: stretch;
+  gap: 22px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #dbe3df;
+  border-radius: 28px;
+  box-shadow: 0 26px 65px rgba(32, 59, 47, 0.10);
+}
+.study-shell .login-welcome {
+  color: #2d705e;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+}
+.study-shell .login-title {
+  margin: 0;
+  font-size: clamp(28px, 3.5vw, 40px);
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: -0.03em;
+}
+.study-shell .login-form {
+  width: 100%;
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.study-shell .login-input {
+  height: 60px;
+  padding: 0 18px;
+  font-size: 22px;
+  border: 1px solid #b7c9c0;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.study-shell .login-input:focus {
+  outline: 3px solid #e4ede8;
+  outline-offset: 2px;
+  border-color: #2d705e;
+}
+.study-shell .btn-login {
+  height: 60px;
+  min-width: 108px;
+  padding: 0 24px;
+  border-radius: 14px;
+  font-size: 18px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.study-shell button { transition: background-color 150ms, box-shadow 150ms; }
+.study-shell .btn-login:hover:not(:disabled),
+.study-shell .chat-send-btn:hover:not(:disabled) { background: #235b4c; }
+.study-shell .error-text { font-size: 14px; }
+
+.study-shell .chat-page {
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 22px clamp(20px, 3.5vw, 64px) 20px;
+}
+.study-progress {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 24px;
+  min-height: 58px;
+  padding: 14px 24px;
+  border: 1px solid #d9e2dd;
+  border-radius: 18px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #69766f;
+}
+.study-progress-track {
+  width: min(180px, 28%);
+  height: 4px;
+  border-radius: 8px;
+  background: #e1e9e4;
+  overflow: hidden;
+}
+.study-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2d705e;
+  transition: width 250ms;
+}
+.study-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #2d705e;
+  color: white;
+  font: 700 24px Georgia, serif;
+}
+.study-shell .chat-intro {
+  width: min(1100px, 100%);
+  margin: 0 auto;
+  padding: 32px 0;
+  gap: 24px;
+}
+.study-avatar--intro {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 8px;
+  font-size: 38px;
+  box-shadow: 0 16px 32px rgba(45, 112, 94, 0.15);
+}
+.study-shell .chat-intro-title {
+  font-family: "Songti SC", "SimSun", serif;
+  font-size: clamp(32px, 3.8vw, 48px);
+  font-weight: 600;
+}
+.study-shell .chat-intro-copy {
+  max-width: 900px;
+  font-size: clamp(16px, 1.4vw, 20px);
+  line-height: 1.9;
+}
+.study-shell .chat-input-bar {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px 14px 24px;
+  background: white;
+  border: 1px solid #cad7d0;
+  border-radius: 28px;
+  box-shadow: 0 16px 40px rgba(32, 59, 47, 0.12);
+}
+.study-shell .chat-input-bar:focus-within {
+  border-color: #2d705e;
+  box-shadow: 0 16px 40px rgba(32, 59, 47, 0.10), 0 0 0 3px #e4ede8;
+}
+.study-shell .chat-intro-input-bar { margin-top: 12px; }
+.study-shell .chat-textarea {
+  min-height: 44px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-ui);
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--text-main);
+}
+.study-shell .chat-send-btn {
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  align-self: center;
+  border: 0;
+  border-radius: 50%;
+  background: #2d705e;
+}
+.study-shell .chat-send-btn svg { width: 25px; height: 25px; }
+.study-shell .chat-intro-hint { font-size: 13px; }
+.study-shell .chat-window {
+  width: min(1120px, 100%);
+  align-self: center;
+  padding: 28px 12px;
+  gap: 28px;
+  scrollbar-width: thin;
+  overflow-x: hidden;
+}
+.study-shell .chat-window > .message-row { width: 100%; min-width: 0; }
+.study-shell .message-row.assistant { gap: 20px; align-items: flex-start; }
+.study-shell .assistant-message-wrap {
+  flex: 1;
+  min-width: 0;
+  max-width: calc(100% - 64px);
+}
+.study-shell .ai-bubble,
+.study-shell .ai-bubble.anger-bubble,
+.study-shell .ai-bubble.anger-bubble.anger-streaming {
+  padding: 8px 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--text-main);
+  animation: none;
+}
+.study-shell .message-bubble .message-body {
+  font-family: var(--font-ui);
+  font-size: 18px;
+  line-height: 1.9;
+}
+.study-shell .user-bubble {
+  width: fit-content;
+  max-width: 78%;
+  padding: 14px 22px;
+  border-radius: 24px 24px 5px 24px;
+  background: #e7f0eb;
+}
+.study-shell .chat-composer {
+  border: 0;
+  padding: 16px 0 4px;
+  background: transparent;
+}
+.study-shell .chat-input-hint {
+  width: min(1120px, 100%);
+  margin: 0 auto 10px;
+  padding: 0 8px;
+}
+.study-shell .chat-error { padding: 8px 12px; }
+.experiment-info-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+}
+.experiment-info-card {
+  width: min(740px, 100%);
+  padding: clamp(28px, 5vw, 56px);
+  background: #fff;
+  border: 1px solid #dbe3df;
+  border-radius: 28px;
+  box-shadow: 0 26px 65px rgba(32, 59, 47, 0.10);
+}
+.experiment-info-card h1 { margin: 0 0 28px; font-size: 32px; }
+.experiment-info-copy { font-size: 18px; line-height: 1.9; }
+.experiment-info-copy p { margin: 0 0 18px; }
+.experiment-info-card button { margin-top: 16px; font-size: 18px; border-radius: 14px; box-shadow: none; }
+.chat-completion-card {
+  max-width: 100%;
+  padding: 24px;
+  border: 1px solid #cad7d0;
+  border-radius: 20px;
+  background: white;
+}
+.chat-completion-card h2 { margin: 0 0 12px; font-size: 22px; }
+.chat-completion-card p { margin: 12px 0; }
+.chat-completion-card .completion-code-value { user-select: text; }
+.chat-completion-card button { font-size: 16px; border-radius: 12px; box-shadow: none; }
+.study-shell .streaming-cursor { background: #2d705e; }
+
+@media (max-width: 600px) {
+  .study-shell .chat-page { padding: 12px 14px 14px; }
+  .study-progress { min-height: 48px; padding: 12px 16px; font-size: 13px; border-radius: 14px; }
+  .study-shell .chat-intro { gap: 18px; padding: 24px 4px; overflow-y: auto; }
+  .study-avatar--intro { width: 56px; height: 56px; font-size: 30px; }
+  .study-shell .chat-intro-title { font-size: 32px; }
+  .study-shell .chat-intro-copy { font-size: 15px; line-height: 1.8; }
+  .study-shell .chat-input-bar { padding: 10px 12px 10px 18px; gap: 10px; grid-template-columns: minmax(0, 1fr) 44px; border-radius: 24px; }
+  .study-shell .chat-textarea { font-size: 16px; }
+  .study-shell .chat-send-btn { width: 44px; height: 44px; min-height: 44px; }
+  .study-shell .message-row.assistant { gap: 12px; }
+  .study-shell .study-avatar:not(.study-avatar--intro) { width: 34px; height: 34px; font-size: 20px; }
+  .study-shell .assistant-message-wrap { max-width: calc(100% - 46px); }
+  .study-shell .message-bubble .message-body { font-size: 16px; line-height: 1.8; }
+  .study-shell .chat-window { padding: 22px 0; gap: 24px; }
+  .study-shell .login-stack { border-radius: 24px; }
+  .study-shell .login-form { grid-template-columns: minmax(0, 1fr) 86px; gap: 10px; }
+  .study-shell .btn-login { min-width: 0; padding: 0 16px; }
 }
 
 * {
@@ -1059,13 +1355,31 @@ body {
   gap: 28px;
 }
 
-.chat-intro-prompt {
+.chat-intro-title {
   margin: 0;
   max-width: min(720px, 100%);
-  font-size: var(--fs-title);
-  line-height: 1.5;
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 500;
+  line-height: 1.2;
   text-align: center;
   color: var(--text-main);
+}
+
+.chat-intro-copy {
+  max-width: min(760px, 100%);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+  text-align: center;
+  color: var(--text-main);
+}
+
+.chat-intro-copy p {
+  margin: 0;
+}
+
+.chat-intro-copy p + p {
+  margin-top: 8px;
 }
 
 .chat-intro-input-bar {
@@ -1287,6 +1601,35 @@ body {
   vertical-align: text-bottom;
   background: var(--text-main);
   animation: cursorBlink 0.9s step-end infinite;
+}
+
+.streaming-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reply-waiting-dots {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 24px;
+  margin-left: 4px;
+}
+
+.reply-waiting-dots > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: replyDotBounce 0.9s ease-in-out infinite;
+}
+
+.reply-waiting-dots > span:nth-child(2) { animation-delay: 0.15s; }
+.reply-waiting-dots > span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes replyDotBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-5px); opacity: 1; }
 }
 
 @keyframes cursorBlink {

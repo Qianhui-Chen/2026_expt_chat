@@ -31,7 +31,7 @@ export default function AppLayout() {
 
   return (
     <TopBarActionsContext.Provider value={{ setTopBarAction }}>
-      <div className={`app-shell${isInstruction ? " app-shell--no-top-bar" : ""}`}>
+      <div className={`app-shell study-shell${isInstruction ? " app-shell--no-top-bar login-shell" : ""}`}>
         {showTopBar && (
           <header className="top-bar">
             <div className="top-bar-start" aria-hidden="true" />
@@ -39,7 +39,7 @@ export default function AppLayout() {
             <div className="top-bar-end" aria-hidden="true" />
           </header>
         )}
-        <main className="page-content">
+        <main className={`page-content${isInstruction ? " login-content" : ""}`}>
           <Outlet />
         </main>
       </div>

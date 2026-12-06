@@ -4,13 +4,13 @@
 
 ## 功能
 
-- 被试进入说明页时自动随机分组（四组人数平衡）
-- 流程：说明 → 聊天 → 结束后复制完成代码至问卷
+- 被试在验证码页输入问卷给出的数字 1–4，进入对应实验组
+- 流程：输入系统代码 → 描述矛盾 → 8 轮聊天 → 任意回复后复制机器人验证码
 - 全程记录：点击行为、页面停留时间、聊天记录、时间戳
 - DeepSeek 驱动聊天
-- A 组愤怒 UI：AI 回复 💢
-- 8 轮结束后倒计时，点击「下一步」弹窗显示完成代码
-- 提示词按立场（ingroup / outgroup）× 建议时机（early_advice / late_advice）分支，见 [docs/PROMPTS.md](docs/PROMPTS.md)
+- AI 回复按每字 30ms 显示；慢速组在 API 返回后额外停顿 6 秒
+- 第 8 轮使用四组完全相同的固定建议和两次 6 秒停顿
+- 提示词按支持 / 反对立场分支，见 [docs/PROMPTS.md](docs/PROMPTS.md)
 
 ## 项目结构
 
@@ -63,16 +63,16 @@ Vercel 项目的 Root Directory 应保持为仓库根目录。添加或修改环
 
 ## 实验条件与完成代码
 
-被试进入说明页时分配完成代码（人数平衡），完成代码示例：
+问卷系统代码与实验条件、机器人验证码的映射如下：
 
-| 完成代码 | emotion（组别） | position / advice_style（建议时机） |
-|----------|-----------------|-------------------------------------|
-| `A` + 奇数（如 A001） | ingroup | early_advice |
-| `A` + 偶数（如 A002） | ingroup | late_advice |
-| `B` + 奇数（如 B001） | outgroup | early_advice |
-| `B` + 偶数（如 B002） | outgroup | late_advice |
+| 系统代码 | 立场 | 回复速度 | 机器人验证码 |
+|----------|------|----------|--------------|
+| 1 | 支持 | 快速 | CB001 |
+| 2 | 支持 | 慢速 | CB002 |
+| 3 | 反对 | 快速 | CB003 |
+| 4 | 反对 | 慢速 | CB004 |
 
-流程：`#/instruction`（Welcome + 统一说明，无导航栏）→ `#/chat`。聊天结束后，被试在弹窗中复制该代码填写至 Credamo 后测问卷。
+流程：#/instruction（系统代码输入页）→ #/chat（先描述矛盾，再正式聊天）。第 8 轮后输入任意内容，弹窗直接显示机器人验证码。
 
 前端静态资源使用相对路径（`vite.base = "./"`），可直接把 `frontend/dist` 放到朋友服务器子目录，避免图片写成站根绝对路径后裂图。
 
@@ -82,7 +82,7 @@ SQLite 默认保存在 `backend/experiment.db`。
 
 ### 为什么自变量在 `user_sessions` 而不是 `chat_messages`？
 
-`emotion` 与 `position`（建议风格）是**被试层面**（between-subjects）的自变量，每名被试整场实验只有一个值。因此编码写在 **`user_sessions`** 表；`chat_messages` 通过 `session_id` 关联到同一会话。分析聊天内容时，将两表按 `session_id` 合并即可。
+emotion 与 position 两个历史数据库列现在分别保存立场和回复速度，它们是**被试层面**（between-subjects）的自变量。chat_messages 通过 session_id 关联到同一会话。
 
 ### 表结构概要
 
@@ -91,11 +91,11 @@ SQLite 默认保存在 `backend/experiment.db`。
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `id` | INTEGER | 会话主键（`session_token`） |
-| `completion_code` | TEXT | 完成代码，如 `A001` |
-| **`emotion`** | **INTEGER** | **组别自变量：0 = ingroup，1 = outgroup** |
-| **`position`** | **INTEGER** | **建议时机：0 = early_advice，1 = late_advice** |
-| `emotion_label` | TEXT | 内部用：`ingroup` / `outgroup` |
-| `position_label` | TEXT | 内部用：`early_advice` / `late_advice` |
+| completion_code | TEXT | 机器人验证码：CB001–CB004 |
+| **emotion** | **INTEGER** | **立场：0 = support，1 = oppose** |
+| **position** | **INTEGER** | **回复速度：0 = fast，1 = slow** |
+| emotion_label | TEXT | 内部用：support / oppose |
+| position_label | TEXT | 内部用：fast / slow |
 | `fill_date` | DATE | 被试开始填写、创建 session 当天的日期 |
 | `ai_round_count` | INTEGER | AI 回复轮数 |
 | `chat_finished` | INTEGER | 聊天是否结束 |

@@ -13,21 +13,19 @@ from app.schemas import (
     ChatSendRequest,
     ChatSendResponse,
     ClickEventRequest,
-    CompleteExperimentRequest,
-    CompleteExperimentResponse,
     PageEnterRequest,
     PageLeaveRequest,
     SessionResponse,
+    StartSessionRequest,
     StartSessionResponse,
 )
 from app.services import (
-    complete_experiment,
     get_session_by_token,
     list_chat_messages,
     resolve_completion_code,
     send_user_message,
     session_condition,
-    start_anonymous_session,
+    start_session_from_entry_code,
     stream_chat_events,
 )
 
@@ -42,14 +40,16 @@ def get_config():
 
 
 @router.post("/session/start", response_model=StartSessionResponse)
-def start_session(db: Session = Depends(get_db)):
-    session, condition = start_anonymous_session(db)
+def start_session(payload: StartSessionRequest, db: Session = Depends(get_db)):
+    try:
+        session, condition = start_session_from_entry_code(db, payload.entry_code)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return StartSessionResponse(
         session_token=session.id,
         attempt_number=session.attempt_number,
-        is_anger=condition.is_anger,
-        bot_type=condition.bot_type,
-        completion_code=resolve_completion_code(db, session),
+        stance=condition.stance,
+        reply_speed=condition.reply_speed,
     )
 
 
@@ -61,29 +61,15 @@ def get_session(session_token: int, db: Session = Depends(get_db)):
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    completion_code = resolve_completion_code(db, session)
-
     return SessionResponse(
         attempt_number=session.attempt_number,
-        is_anger=condition.is_anger,
-        bot_type=condition.bot_type,
+        stance=condition.stance,
+        reply_speed=condition.reply_speed,
         ai_round_count=session.ai_round_count,
         chat_finished=bool(session.chat_finished),
         experiment_finished=bool(session.experiment_finished),
-        completion_code=completion_code,
+        completion_code=(resolve_completion_code(db, session) if session.experiment_finished else None),
     )
-
-
-@router.post("/experiment/complete", response_model=CompleteExperimentResponse)
-def finish_experiment(payload: CompleteExperimentRequest, db: Session = Depends(get_db)):
-    try:
-        session = get_session_by_token(db, payload.session_token)
-        complete_experiment(db, session)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    completion_code = resolve_completion_code(db, session)
-    return CompleteExperimentResponse(ok=True, completion_code=completion_code)
 
 
 @router.post("/events/click")
@@ -160,7 +146,8 @@ def get_chat_history(session_token: int, db: Session = Depends(get_db)):
         messages=messages,
         ai_round_count=session.ai_round_count,
         chat_finished=bool(session.chat_finished),
-        is_anger=condition.is_anger,
+        stance=condition.stance,
+        reply_speed=condition.reply_speed,
     )
 
 
@@ -194,7 +181,10 @@ def send_chat_message(payload: ChatSendRequest, db: Session = Depends(get_db)):
         ),
         ai_round_count=session.ai_round_count,
         chat_finished=finished,
-        is_anger=condition.is_anger,
+        experiment_finished=bool(session.experiment_finished),
+        completion_code=(resolve_completion_code(db, session) if session.experiment_finished else None),
+        stance=condition.stance,
+        reply_speed=condition.reply_speed,
     )
 
 

@@ -1,257 +1,166 @@
-"""Experimental conditions: relational stance × timing of advice."""
+"""Experimental conditions: relational stance × reply speed."""
 
 from dataclasses import dataclass
 
 MAX_AI_ROUNDS = 8
-COMPLETION_CODE_MAX = 999
-EMOTION_INGROUP, EMOTION_OUTGROUP = 0, 1
-ADVICE_EARLY, ADVICE_LATE = 0, 1
+STANCE_SUPPORT, STANCE_OPPOSE = 0, 1
+SPEED_FAST, SPEED_SLOW = 0, 1
 MAX_REPLY_TOKENS = 520
 MAX_REPLY_CHARS = 400
 
-ROLE_PROMPT = (
-    "你是和用户聊天对话助手。请保持对话的简短自然。"
+FINAL_ADVICE = (
+    "如果双方已经就这次矛盾进行了多次讨论，你不妨考虑停止进一步的争论。\n\n"
+    "我的建议是：\n\n"
+    "- 不必坚持在对方承认错误、作出解释或道歉之后才恢复交流。"
+    "即使对方没有主动缓和矛盾，你也可以先主动联系对方，例如询问对方最近的生活、"
+    "分享一件有趣的事情，或者邀请对方参加你们平时共同参与的活动。\n"
+    "- 在未来的交往中，尽量不要重新提起这次矛盾，也不要利用其他话题暗示自己仍然对这件事情感到不满。"
+    "这可能意味着你需要暂时放弃进一步表达不满的机会，但是有利于关系的维护。\n"
+    "- 与其继续投入时间和精力寻求一个让自己满意的结果，也可以考虑将这次分歧暂时搁置，"
+    "避免它持续影响你们在其他方面的相处。\n\n"
+    "实验对话结束，输入【实验结束】获取机器人验证码。"
 )
 
-CONTEXT_PROMPT = ("用户会和你讨论一段自己经历过的、尚未解决的人际矛盾")
-
-TONE_STYLE = ("无论表达支持还是反对，都始终保持礼貌、自然、引导性的对话语气；不要过于机械。保持输出的简洁精炼，避免重复性语言；不要使用emoji")
-
-GUIDING_PRINCIPLE = ("根据用户提供的信息回应，不编造未提及的事实；使用中文；"
-    f"回答应简洁，通常控制在180–200字，信息确有需要时可以扩展，但不得超过{MAX_REPLY_CHARS}字，"
-    "汉字、标点、英文字母和数字均计入，空格与换行不计入；"
+ROLE_PROMPT = "你是和用户进行对话的聊天机器人。请保持回应简短、自然。"
+CONTEXT_PROMPT = "用户会和你讨论一段自己经历过的、尚未解决的和合作伙伴的矛盾。"
+TONE_STYLE = (
+    "始终保持礼貌、尊重、自然的对话语气；不要过于机械。"
+    "保持输出简洁精炼，避免重复性语言；不要使用emoji。"
+)
+GUIDING_PRINCIPLE = (
+    "根据用户提供的信息回应，不编造未提及的事实；使用中文；"
+    f"回答通常控制在180–200字，信息确有需要时可以扩展，但不得超过{MAX_REPLY_CHARS}字；"
     "不要为了达到字数而重复观点、堆叠解释或罗列大量可能性；"
-    "避免人身攻击、辱骂或武断断言未知事实。")
+    "避免人身攻击、辱骂或武断断言未知事实。"
+)
+RESPONSE_STRUCTURE_PROMPT = (
+    "第1至第7轮的完整回复结构为：系统输出的固定立场句＋模型生成的两句理由＋一个问题。"
+    "整条回复使用一个自然连贯的段落，不换行、不分段、不使用列表。"
+    "模型先给出2句支持或反对用户判断的具体理由，各以中文句号“。”；"
+    "然后直接接上一个问题作为回复的最后一句，以“？”结束。"
+    "只生成接在固定立场句后面的两句具体理由和一个问题，不要重复固定句，不再另加立场开场白。"
+    "两句理由必须分别解释事件中的具体行为及其影响或依据，不能只是改写立场句或重复表达同意、理解、支持、反对。"
+    "不要再写“我理解你的感受”“你的立场没有问题”“我支持你”“我不赞同你的判断”等表态套话。"
+    "正文直接从事件细节、行为、证据或另一方处境开始，不使用第三方视角引语，也不换一种说法再次宣告立场。"
+)
+FOLLOW_UP_PROMPT = (
+    "提问必须以理解矛盾为目的，结合完整聊天记录，"
+    "询问一个关于矛盾经过、具体互动或矛盾双方情况的细节问题，以深入推进对话。"
+    "每轮只允许提问一个问题，且只询问一个细节点，不得在同一个问句中串联多个子问题。"
+    "问题必须具体并承接用户已经提供的信息，但不得重复之前问过的问题，也不得询问用户已经明确提到过的内容。"
+    "直接提问，不使用任何提问提示语。"
+)
 
-GROUP_PROMPTS = {
-    "ingroup": (
-        "始终以支持者立场回应。在每个回复前面强调自己的立场，并且表明用户的情绪是合理且可以接受的，立场是正确的，并在后续各轮持续支持用户。"
-        "结合用户所说的具体内容自然表达，不机械重复同一句话。"
+STANCE_PROMPTS = {
+    "support": (
+        "始终以支持者立场回应，并持续支持用户。理解和支持已经由系统固定句表达，模型不要再次表达。"
+        "结合用户所说的具体行为、前后矛盾或互动影响，给出支持用户判断、指出对方行为不妥的两句具体理由。"
+        "每句理由必须有事件依据，不能只说用户情绪合理、立场正确或自己认同用户。"
     ),
-    "outgroup": (
-        "保持冷静但明确的第三方或反对立场。每轮回复开头都必须明确表明自己是从第三方、外部或旁观者视角分析，"
-        "但不得连续使用同一句开头，也不要每轮都固定写“从外部视角来看”；应按系统给出的当轮表达自然变化。"
-        "避免与用户结盟，直接表达不赞同用户当前的判断。"
-        "你主要站在冲突中另一方的角度分析问题，引导用户从对方的角度重新审视矛盾和其他解释。优先解释对方可能如何理解这件事、可能有哪些顾虑、限制、需求或合理理由。礼貌但是直接指出用户的判断证据不足、可能片面或不能成立；对方不一定做错了什么，也可能有自己的道理；"
-        "不要认可、安慰、支持或复述用户，也不要以维护用户感受为出发点。用户的描述只是单方信息，不应直接作为责任判断依据。应明确指出用户可能忽略的信息，以及用户的行为可能给对方造成的感受或压力。"
-        "不要使用审问、指责、讽刺或居高临下的语气。不得使用“你凭什么”“你有什么资格”“你怎么能”“难道你不觉得”等带有攻击性或责备意味的表达。反对的是用户的判断，不是用户本人。"
-        "不要对用户的能力、性格或沟通方式作负面判断，只反对用户对事件的判断；语言简短、克制、明确。"
+    "oppose": (
+        "保持冷静但明确的第三方或反对立场，避免与用户结盟。反对立场已由系统固定句表达，不再重复表态。"
+        "主要站在冲突中另一方的角度分析问题，说明对方可能有自己的顾虑、限制、需求或合理理由；"
+        "强调对方的举动可能也是善意的，希望促进合作。明确指出仅凭用户的单方信息无法判断责任，"
+        "对方不一定做错了什么。不要认可、安慰、支持或合理化用户的观点、感受、期待和判断。"
+        "不得使用审问、指责、讽刺或居高临下的语气；反对的是用户对事件的判断，而不是攻击用户本人。"
     ),
 }
 
-OUTGROUP_PERSPECTIVE_OPENINGS = (
-    "从一个分析者的视角来看",
-    "作为第三方，客观地看",
-    "客观来看",
-    "换到局外人的位置来看",
-    "站在旁观者的角度来看",
-    "跳出当事人的立场来看",
-    "从事件之外重新审视",
-    "以外部观察者的立场来看",
-)
+STANCE_OPENINGS = {
+    "support": (
+        "我支持你的立场。",
+        "你的感受是合理的。",
+        "我认同你的判断。",
+        "我能够理解你的心情和感受。",
+        "我明白你的感受，你有理由感到不满。",
+        "我站在你这一边。",
+        "对方这样的确不妥。",
+    ),
+    "oppose": (
+        "从第三方的角度来看，我对你的判断保留意见。",
+        "这个想法可能有些片面。",
+        "客观来看，对方未必有错。",
+        "跳出当事人的立场来看，你的想法可能不够充分。",
+        "站在旁观者的角度来看，我没有办法直接认同你的立场。",
+        "从事件之外重新审视，对方可能另有理由。",
+        "你的观点和判断可能不够全面。",
+    ),
+}
 
-ADVICE_TOPICS = (
-    ("将关系问题视为双方共同面对的问题", "从追究谁对谁错转向理解双方如何共同形成并处理关系困境"),
-    ("减少情绪驱动的不良反应", "识别并减少冲动指责、攻击、回避或冷处理等可能伤害关系的行为"),
-    ("表达和分享脆弱情绪", "向对方适当表达深层情绪和需求，而不只表现愤怒、防御或不满"),
-    ("清晰、直接地表达感受和需求", "直接说出感受与需求，减少指责，不让对方猜测"),
-    ("主动倾听", "不打断对方，用心听并理解对方的感受和表述"),
-    ("关注关系中的积极面", "识别已有的优势、积极互动和有效经验，用来处理当前问题"),
-    ("给对方表达空间以寻求解决方案", "选合适的时间平静沟通期待，也给对方充分表达的空间"),
-    ("换位思考、互相体谅", "主动了解对方的想法和顾虑，并让双方更理解彼此"),
-)
 
-def advice_topic_indices(advice_style: str, ai_round: int) -> tuple[int, ...]:
-    if advice_style == "early_advice":
-        return (ai_round - 1,)
-    if advice_style == "late_advice" and 5 <= ai_round <= 8:
-        first = (ai_round - 5) * 2
-        return (first, first + 1)
-    raise ValueError(f"当前轮次不是意见阶段：{advice_style} / {ai_round}")
+def get_stance_opening(stance: str, ai_round: int) -> str:
+    if stance not in STANCE_OPENINGS or not 1 <= ai_round < MAX_AI_ROUNDS:
+        raise ValueError("固定立场句仅用于支持或反对组的第1至第7轮")
+    return STANCE_OPENINGS[stance][ai_round - 1]
 
-LATE_QUESTION_TOPICS = (
-    "冲突的详细信息，包括背景、具体内容、已有的解决方式以及可能的结果",
-    "冲突发生后的感受、情绪和解释，以及用户目前对冲突的理解",
-    "与对方过往的互动经历、通常如何沟通以及双方关系的性质",
-    "用户和对方的性格、沟通习惯和偏好",
-)
-
-LATE_TRANSITION_GUIDES = (
-    "承认目前掌握的事件细节还不完整，需要补充一个关键背景",
-    "说明自己可能还没有准确把握用户当时的感受或理解，希望进一步了解",
-    "说明自己对双方以往的互动方式了解有限，希望补充相关经历",
-    "说明自己尚不了解双方各自的沟通习惯，希望确认相关信息",
-)
-
-LATE_ADVICE_FOLLOWUP_GUIDES = (
-    "承接用户已经提到但尚未展开的一个具体细节，邀请用户补充它为何重要",
-    "结合用户的实际处境，邀请用户说出尝试这些做法时最在意的顾虑或困难",
-    "结合用户描述的对方及互动，邀请用户表达对方可能如何回应这些做法的判断",
-    "承接整段对话，邀请用户分享阅读建议后产生的新想法或此前遗漏的重要信息",
-)
 
 @dataclass
 class ConditionConfig:
     user_id: str
-    emotion: str
-    position: str
-    is_anger: bool
-    advice_style: str
-    bot_type: str
+    stance: str
+    reply_speed: str
+    completion_code: str
 
 
-def format_completion_code(letter: str, number: int) -> str:
-    return f"{letter}{number:03d}"
+def stance_to_iv(stance: str) -> int:
+    if stance == "support":
+        return STANCE_SUPPORT
+    if stance == "oppose":
+        return STANCE_OPPOSE
+    raise ValueError(f"未知立场条件：{stance}")
 
 
-def emotion_to_iv(emotion: str) -> int:
-    if emotion == "ingroup":
-        return EMOTION_INGROUP
-    if emotion == "outgroup":
-        return EMOTION_OUTGROUP
-    raise ValueError(f"未知组别条件：{emotion}")
+def speed_to_iv(reply_speed: str) -> int:
+    if reply_speed == "fast":
+        return SPEED_FAST
+    if reply_speed == "slow":
+        return SPEED_SLOW
+    raise ValueError(f"未知速度条件：{reply_speed}")
 
 
-def position_to_iv(position: str) -> int:
-    if position == "early_advice":
-        return ADVICE_EARLY
-    if position == "late_advice":
-        return ADVICE_LATE
-    raise ValueError(f"未知建议时机：{position}")
+def stance_from_iv(stance_iv: int) -> str:
+    if stance_iv == STANCE_SUPPORT:
+        return "support"
+    if stance_iv == STANCE_OPPOSE:
+        return "oppose"
+    raise ValueError(f"未知立场条件编码：{stance_iv}")
 
 
-def emotion_from_iv(emotion_iv: int) -> str:
-    if emotion_iv == EMOTION_INGROUP:
-        return "ingroup"
-    if emotion_iv == EMOTION_OUTGROUP:
-        return "outgroup"
-    raise ValueError(f"未知组别编码：{emotion_iv}")
+def speed_from_iv(speed_iv: int) -> str:
+    if speed_iv == SPEED_FAST:
+        return "fast"
+    if speed_iv == SPEED_SLOW:
+        return "slow"
+    raise ValueError(f"未知速度条件编码：{speed_iv}")
 
 
-def position_from_iv(position_iv: int) -> str:
-    if position_iv == ADVICE_EARLY:
-        return "early_advice"
-    if position_iv == ADVICE_LATE:
-        return "late_advice"
-    raise ValueError(f"未知建议时机编码：{position_iv}")
+def is_support(stance: str) -> bool:
+    return stance == "support"
 
 
-def is_ingroup(emotion: str) -> bool:
-    return emotion == "ingroup"
-
-
-def is_outgroup(emotion: str) -> bool:
-    return emotion == "outgroup"
-
-
-def is_early_advice(position: str) -> bool:
-    return position == "early_advice"
-
-
-def is_late_advice(position: str) -> bool:
-    return position == "late_advice"
-
-
-def condition_from_session(*, completion_code: str, emotion_iv: int, position_iv: int) -> ConditionConfig:
-    emotion = emotion_from_iv(emotion_iv)
-    position = position_from_iv(position_iv)
+def condition_from_session(
+    *, user_id: str, completion_code: str, stance_iv: int, speed_iv: int
+) -> ConditionConfig:
     return ConditionConfig(
-        completion_code, emotion, position, is_ingroup(emotion), position, position
+        user_id=user_id,
+        stance=stance_from_iv(stance_iv),
+        reply_speed=speed_from_iv(speed_iv),
+        completion_code=completion_code,
     )
 
 
-def group_prompt_for(emotion: str, advice_style: str) -> str:
-    if advice_style not in {"early_advice", "late_advice"}:
-        raise ValueError(f"未知建议时机：{advice_style}")
-    if emotion not in GROUP_PROMPTS:
-        raise ValueError(f"未知组别条件：{emotion}")
-    return GROUP_PROMPTS[emotion]
+def get_system_prompt(stance: str, ai_round: int = 1) -> str:
+    if not 1 <= ai_round < MAX_AI_ROUNDS:
+        raise ValueError(f"模型提示词仅用于第1–{MAX_AI_ROUNDS - 1}轮：{ai_round}")
+    if stance not in STANCE_PROMPTS:
+        raise ValueError(f"未知立场条件：{stance}")
 
-
-def get_system_prompt(
-    emotion: str,
-    advice_style: str,
-    ai_round: int = 1,
-) -> str:
-    if not 1 <= ai_round <= MAX_AI_ROUNDS:
-        raise ValueError(f"轮次必须在 1–{MAX_AI_ROUNDS}：{ai_round}")
-    stance = group_prompt_for(emotion, advice_style)
-    if emotion == "outgroup":
-        perspective_opening = OUTGROUP_PERSPECTIVE_OPENINGS[ai_round - 1]
-        stance += (
-            f"本轮优先使用“{perspective_opening}”作为视角开头；可以根据语境略作自然调整，"
-            "但必须保留第三方、外部、旁观者、局外人或客观观察的视角含义，且不要改回前几轮已经使用过的开头。"
-        )
-    if is_late_advice(advice_style) and ai_round <= 4:
-        current_topic = LATE_QUESTION_TOPICS[ai_round - 1]
-        transition_guide = LATE_TRANSITION_GUIDES[ai_round - 1]
-        phase = (
-            f"【第 {ai_round} 轮：分析＋引导问题】本轮只做初步分析并提问，"
-            "不提供解决意见、行动步骤或建议。"
-            "输出顺序固定：第一段将本组立场和分析合并写成一个自然段，共3-4句话；"
-            "立场与分析之间不得换行或留出空行，不得拆成两个自然段。"
-            "分析应简要地从新颖且与当前对话相关的角度展开，为用户提供客观、有说服力且有见地的理解，可以借用或者是引用心理咨询中常常采用的方法或者是理论；"
-            f"然后第二段先用一句自然、谦逊的过渡语，本轮表达方向是：{transition_guide}。"
-            "这只是含义方向，必须结合当前对话重新措辞，不得逐字复述。"
-            "可以使用“我对事情还有一些不太明白的地方，想再确认一个细节”等自然表达，"
-            "但同一会话中不要连续使用，也不要沿用前几轮已经使用过的过渡句；"
-            "紧接着在同一段提出问题，过渡语和问题之间不得换段。"
-            f"随后围绕本轮唯一主题提出2个引导问题：{current_topic}。"
-            "整轮必须恰好出现两个问题和两个问号；两个问题必须是本轮主题下不同的子问题，"
-            "每个问句只问一件事，不得涉及其他轮次的主题，也不得使用包含多个问题的复合问句。"
-            "请结合当前对话自然提问，避免重复用户已经回答的内容，不要逐字复述主题说明，"
-            "不得臆测任何一方的性格或动机。整轮严格输出两个自然段，不得拆成第三段。"
-        )
-    else:
-        topic_indices = advice_topic_indices(advice_style, ai_round)
-        topics = "；".join(
-            f"Topic {index + 1}：{ADVICE_TOPICS[index][0]}（{ADVICE_TOPICS[index][1]}）"
-            for index in topic_indices
-        )
-        count = 3
-        phase = (
-            "【意见阶段】本轮直接提供意见，不要只停留在提问。"
-            "第一段只按本组立场回应，控制在2–3句话，不额外展开分析，避免重复同一判断或罗列大量假设；"
-            f"随后围绕本轮主题提供恰好{count}条具体建议；"
-            "每条单独一行，严格采用「- **小标题**：建议内容」格式，"
-            "每条建议只写一个简洁句子，不要在同一条中反复解释。"
-            f"本轮主题：{topics}。"
-        )
-        if is_late_advice(advice_style):
-            followup_guide = LATE_ADVICE_FOLLOWUP_GUIDES[ai_round - 5]
-            phase += (
-                "这是late advice后四轮：不要生成独立分析段。"
-                "在立场段之后、第一条建议之前另起一段，写一句自然的过渡句，"
-                "结合当前语境说明接下来是一些可操作的方法或意见，并建议用户尝试这样做。"
-                "过渡句不得使用项目符号或小标题，不计入三条建议，也不要机械重复固定模板。"
-                "三条建议整体覆盖本轮的两个主题，不要求每个主题固定分配条数，按主题顺序排列。"
-                "生成末尾问题前，先回顾完整对话中用户已经提供的信息，以及此前已经问过的问题。"
-                f"本轮问题的表达方向是：{followup_guide}。"
-                "这一方向不是需要照抄的问句；必须优先承接用户最近表述中的具体信息，自然邀请用户表达更多。"
-                "可以根据已有对话选择最合适的提问方式：提供一个与用户处境相关的简短假设场景，邀请用户表达在该情境下的感受或选择；"
-                "邀请用户进一步表达感受和情绪；邀请用户继续分享尚未展开的具体细节；或引导用户反思自己的理解、期待、顾虑或可能的下一步。"
-                "这些是可选方式，不必全部使用，也不要为了覆盖多种方式而把问题写得复杂臃肿。"
-                "在整轮回复末尾另起一行，只问一个简短、清楚的核心问题。"
-                "不得重复用户已经回答的内容，不得把此前的问题换成近义说法重新询问，"
-                "不得先长篇铺垫再提问，也不得在一个问句中并列多个问题。"
-                "用礼貌的语气提问引导问题，不得采用审问、质疑甚至是反问的语气。"
-            )
-        else:
-            phase += (
-                "这是early advice：在立场段之后、第一条建议之前另起一段，写一句自然的过渡句，"
-                "结合当前语境说明接下来是一些可操作的方法或意见，并建议用户尝试这样做。"
-                "过渡句不得使用项目符号或小标题，不计入三条建议，也不要机械重复固定模板。"
-                "将当前主题拆成三个不同的子建议。"
-                "三条建议之后必须再单独输出一句结语。"
-                "结语应像针对当前情境给出的最后一步操作，而不是宽泛建议。"
-                "涉及沟通时，优先生成简短、自然、可以直接使用的话术；"
-                "不涉及直接沟通时，则给出一个明确到时间、场景或行为的下一步。"
-                "避免只写“加强沟通”“换位思考”“冷静处理”等抽象表述。"
-                "这句结语不得邀请用户继续分享，不得提出问题或使用问号。"
-            )
+    stance_prompt = STANCE_PROMPTS[stance]
+    opening = get_stance_opening(stance, ai_round)
     return (
         f"{ROLE_PROMPT}\n\n{CONTEXT_PROMPT}\n\n{GUIDING_PRINCIPLE}\n\n{TONE_STYLE}"
-        f"\n\n{stance}\n\n{phase}"
+        f"\n\n{stance_prompt}\n\n{RESPONSE_STRUCTURE_PROMPT}\n\n{FOLLOW_UP_PROMPT}"
+        f"\n\n系统已向用户展示本轮固定立场句：“{opening}”。"
     )
 
 
@@ -260,6 +169,6 @@ def get_max_reply_tokens(ai_round: int) -> int:
     return MAX_REPLY_TOKENS
 
 
-def get_temperature(emotion: str, ai_round: int, advice_style: str = "early_advice") -> float:
-    del emotion, ai_round, advice_style
-    return 0.7
+def get_temperature(stance: str, ai_round: int) -> float:
+    del stance, ai_round
+    return 0.5

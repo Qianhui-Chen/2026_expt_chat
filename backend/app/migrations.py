@@ -230,8 +230,30 @@ def run_migrations() -> None:
                     "WHERE position_label = 'contingent'"
                 )
             )
-            conn.execute(text("UPDATE user_sessions SET position_label = 'early_advice' WHERE position_label = 'generic'"))
-            conn.execute(text("UPDATE user_sessions SET position_label = 'late_advice' WHERE position_label = 'contingent'"))
+            conn.execute(
+                text(
+                    "UPDATE user_sessions SET emotion_label = 'support' "
+                    "WHERE emotion_label = 'ingroup'"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE user_sessions SET emotion_label = 'oppose' "
+                    "WHERE emotion_label = 'outgroup'"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE user_sessions SET position_label = 'fast' "
+                    "WHERE position_label IN ('generic', 'early_advice', 'listening')"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE user_sessions SET position_label = 'slow' "
+                    "WHERE position_label IN ('contingent', 'late_advice', 'non_listening')"
+                )
+            )
 
         if dialect == "sqlite":
             if _sqlite_user_id_has_solo_unique(conn):

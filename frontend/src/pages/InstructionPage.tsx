@@ -1,136 +1,71 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { clearSession, ensureActiveSession, loadSession, type SessionState } from "../api";
-import { INSTRUCTION_COPY, INSTRUCTION_CTA_LABEL } from "../content/instruction";
-import { splitBoldSegments } from "../content/meet";
-import { trackClick, usePageTracking } from "../hooks/usePageTracking";
-
-const INSTRUCTION_COUNTDOWN_SEC = 5;
-
-function RichParagraph({ text }: { text: string }) {
-  const nodes: ReactNode[] = splitBoldSegments(text).map((segment, index) =>
-    segment.bold ? <strong key={index}>{segment.text}</strong> : <span key={index}>{segment.text}</span>
-  );
-  return <p>{nodes}</p>;
-}
+import { api, clearSession, saveSession } from "../api";
 
 export default function InstructionPage() {
   const navigate = useNavigate();
-  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [countdown, setCountdown] = useState(INSTRUCTION_COUNTDOWN_SEC);
-  const [navigating, setNavigating] = useState(false);
-  const [session, setSession] = useState<SessionState | null>(() => loadSession());
-  const [bootstrapError, setBootstrapError] = useState("");
-  usePageTracking("instruction");
+  const [code, setCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    let cancelled = false;
-
-    const params = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
-    if (params.get("reset") === "1") {
-      clearSession();
-      window.location.hash = "#/instruction";
-    }
-
-    void ensureActiveSession()
-      .then((active) => {
-        if (cancelled) return;
-        setSession(active);
-        setBootstrapError("");
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        const local = loadSession();
-        if (local) {
-          setSession(local);
-          setBootstrapError("");
-          return;
-        }
-        setBootstrapError(err instanceof Error ? err.message : "无法开始实验");
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    clearSession();
   }, []);
 
-  useEffect(() => {
-    if (!session) return;
-
-    setCountdown(INSTRUCTION_COUNTDOWN_SEC);
-    countdownTimerRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          if (countdownTimerRef.current) {
-            clearInterval(countdownTimerRef.current);
-            countdownTimerRef.current = null;
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => {
-      if (countdownTimerRef.current) {
-        clearInterval(countdownTimerRef.current);
-        countdownTimerRef.current = null;
-      }
-    };
-  }, [session]);
-
-  const handleContinue = useCallback(async () => {
-    if (!session || countdown !== 0 || navigating) return;
-
-    setNavigating(true);
-    try {
-      void trackClick("instruction", "start-chat");
-      navigate("/chat");
-    } finally {
-      setNavigating(false);
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalized = code.trim();
+    if (!/^[1-4]$/.test(normalized) || submitting) {
+      setError("请输入问卷中呈现的数字 1、2、3 或 4");
+      return;
     }
-  }, [session, countdown, navigating, navigate]);
 
-  if (!session && !bootstrapError) {
-    return (
-      <section className="flow-page instruction-page">
-        <div className="instruction-loading">正在准备实验...</div>
-      </section>
-    );
-  }
-
-  const ready = Boolean(session) && countdown === 0 && !navigating;
-  const ctaLabel = navigating
-    ? "跳转中..."
-    : countdown > 0
-      ? `${INSTRUCTION_CTA_LABEL} (${countdown})`
-      : INSTRUCTION_CTA_LABEL;
+    setSubmitting(true);
+    setError("");
+    try {
+      const session = await api.startSession(normalized);
+      saveSession(session);
+      navigate("/experiment-info");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "无法开始实验");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <section className="flow-page instruction-page">
-      <div className="flow-body instruction-body">
-        <h1 className="instruction-welcome">Welcome!</h1>
-        <div className="scenario-panel">
-          <h2 className="scenario-title">{INSTRUCTION_COPY.title}</h2>
-          {INSTRUCTION_COPY.paragraphs.map((paragraph, index) => (
-            <RichParagraph key={index} text={paragraph} />
-          ))}
-        </div>
-        <div className="instruction-cta-wrap">
+    <section className="login-page">
+      <div className="login-stack">
+        <p className="login-welcome">Welcome!</p>
+        <h1 className="login-title">请输入刚刚问卷中的随机数</h1>
+
+        <form className="login-form" onSubmit={(event) => void handleSubmit(event)}>
+          <input
+            className="login-input"
+            value={code}
+            onChange={(event) => {
+              setCode(event.target.value);
+              setError("");
+            }}
+            maxLength={1}
+            inputMode="numeric"
+            autoComplete="off"
+            autoFocus
+            disabled={submitting}
+            aria-label="请输入刚刚问卷中的随机数"
+          />
           <button
-            type="button"
-            className={`btn-pill btn-pill-next-step instruction-cta${ready ? " btn-pill-next-step-ready" : ""}`}
-            onClick={() => void handleContinue()}
-            disabled={!ready}
+            type="submit"
+            className="btn-primary btn-login"
+            disabled={submitting || !code.trim()}
           >
-            {ctaLabel}
+            {submitting ? "进入中..." : "进入对话"}
           </button>
-        </div>
+        </form>
+
+        {error && <p className="error-text">{error}</p>}
       </div>
-      {bootstrapError && !session && (
-        <p className="error-text instruction-error">{bootstrapError}</p>
-      )}
     </section>
   );
 }
