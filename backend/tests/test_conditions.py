@@ -37,9 +37,9 @@ class ConditionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_system_prompt("support", ai_round=8)
 
-    def test_temperature_remains_point_five(self):
+    def test_temperature_remains_point_seven(self):
         for stance in ("support", "oppose"):
-            self.assertEqual(get_temperature(stance, 1), 0.5)
+            self.assertEqual(get_temperature(stance, 1), 0.7)
 
 
 if __name__ == "__main__":

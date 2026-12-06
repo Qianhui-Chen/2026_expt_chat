@@ -40,6 +40,3 @@ Thumbs.db
 agent-tools/
 agent-transcripts/
 tmp/
-
-# Preview port declaration (agent-managed)
-.preview
