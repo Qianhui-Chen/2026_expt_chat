@@ -8,6 +8,9 @@ cd "$PROJECT_DIR"
 # 从 .preview 读取对外端口，读不到 fallback 5000
 EXPOSE_PORT=$(awk -F '[ =]+' '/^expose_port/ {gsub(/[^0-9]/, "", $2); print $2; exit}' .preview 2>/dev/null || echo 5000)
 
+# 注入平台项目环境变量（PGDATABASE_URL 等，本地开发无则跳过）
+source "$SCRIPT_DIR/load_env.sh"
+
 # 清理残留（前端对外端口 + vite proxy 目标端口；绝不碰 9000）
 fuser -k "${EXPOSE_PORT}/tcp" 2>/dev/null || true
 fuser -k 8000/tcp 2>/dev/null || true

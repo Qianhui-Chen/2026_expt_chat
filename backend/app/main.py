@@ -9,6 +9,7 @@ from app.config import settings
 from app.database import Base, engine
 from app.migrations import run_migrations
 from app.routes import router
+from app.admin_routes import router as admin_router
 
 
 def _should_run_schema_setup() -> bool:
@@ -32,6 +33,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(router)
+app.include_router(admin_router)
 
 
 @app.get("/health")

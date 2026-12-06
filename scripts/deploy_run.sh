@@ -21,6 +21,9 @@ while getopts "p:h" opt; do
 done
 
 export PORT
+# 注入平台项目环境变量（PGDATABASE_URL 等，无则跳过）
+# shellcheck source=load_env.sh
+source "$SCRIPT_DIR/load_env.sh"
 cd backend
 if [ -x ".venv/bin/uvicorn" ]; then
   exec .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port "$PORT"
