@@ -60,20 +60,20 @@ class ChatContextTests(unittest.TestCase):
         valid = "我理解你的感受，也会支持你。对方当时具体说了什么？"
         self.assertEqual(_reply_errors(valid, session), [])
         errors = _reply_errors("我理解你的感受，也会支持你。", session)
-        self.assertIn("第1至第7轮每轮必须以一个具体的细节问题结束", errors)
+        self.assertIn("第1至第4轮每轮必须以一个具体的细节问题结束", errors)
 
-    def test_round_eight_is_identical_for_all_groups(self):
+    def test_round_five_is_identical_for_all_groups(self):
         with self.Session() as db:
             for stance in ("support", "oppose"):
                 for speed in ("fast", "slow"):
                     session = self._session(stance, speed)
-                    session.ai_round_count = 7
+                    session.ai_round_count = 4
                     self.assertEqual(_generate_ai_reply(db, session), FINAL_ADVICE)
 
-    def test_any_message_after_round_eight_finishes_without_ai_reply(self):
+    def test_any_message_after_round_five_finishes_without_ai_reply(self):
         with self.Session() as db:
             session = self._session()
-            session.ai_round_count = 8
+            session.ai_round_count = 5
             db.add(session)
             db.commit()
             user_message, ai_message, finished = send_user_message(db, session, "任何内容")
@@ -82,6 +82,27 @@ class ChatContextTests(unittest.TestCase):
             self.assertTrue(finished)
             self.assertTrue(session.chat_finished)
             self.assertTrue(session.experiment_finished)
+
+    def test_fifth_stream_returns_fixed_advice_then_accepts_completion_input(self):
+        with self.Session() as db:
+            session = self._session("oppose", "slow")
+            session.ai_round_count = 4
+            db.add(session)
+            db.commit()
+            token = session.id
+            with patch("app.services.SessionLocal", return_value=db), \
+                 patch("app.services._create_chat_completion") as generate, \
+                 patch("app.services._stream_llm_tokens") as stream:
+                advice_events = "".join(stream_chat_events(token, "补充矛盾细节"))
+                self.assertIn(FINAL_ADVICE.replace("\n", "\\n"), advice_events)
+                self.assertIn('"ai_round_count": 5', advice_events)
+                self.assertIn('"chat_finished": false', advice_events)
+                completion_events = "".join(stream_chat_events(token, "好的"))
+                self.assertNotIn("event: token", completion_events)
+                self.assertIn('"completion_code": "CB004"', completion_events)
+                self.assertIn('"experiment_finished": true', completion_events)
+                generate.assert_not_called()
+                stream.assert_not_called()
 
     def test_opposition_filter_preserves_challenge(self):
         draft = "你的感受确实合理，但我不赞同这个判断，对方不一定做错了什么。"

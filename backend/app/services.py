@@ -209,7 +209,7 @@ def finalize_assistant_message(
         round_number=next_round,
     )
     session.ai_round_count = next_round
-    # 第 8 轮建议之后仍允许用户提交一次任意回复；该回复用于领取验证码。
+    # 最后一轮建议之后仍允许用户提交一次任意回复；该回复用于领取验证码。
     finished = False
 
     db.add(ai_msg)
@@ -555,7 +555,7 @@ def _reply_errors(content: str, session: UserSession) -> list[str]:
     errors = _stance_errors(content, session)
     question_count = content.count("？") + content.count("?")
     if question_count != 1 or not content.rstrip().endswith(("？", "?")):
-        errors.append("第1至第7轮每轮必须以一个具体的细节问题结束")
+        errors.append(f"第1至第{MAX_AI_ROUNDS - 1}轮每轮必须以一个具体的细节问题结束")
     return errors
 
 

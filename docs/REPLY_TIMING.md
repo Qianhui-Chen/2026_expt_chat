@@ -1,6 +1,6 @@
 # 每轮回复时间记录
 
-新增 reply_timings 表，一条记录对应一次用户发送（turn_id），通过 session_id 与 user_sessions 关联，取得支持/反对及快速/慢速条件。第8轮之后领取验证码的输入不计作新的AI轮次。
+新增 reply_timings 表，一条记录对应一次用户发送（turn_id），通过 session_id 与 user_sessions 关联，取得支持/反对及快速/慢速条件。第5轮之后领取验证码的输入不计作新的AI轮次。
 
 ## 字段定义
 
@@ -9,12 +9,12 @@
 - generation_finished_ms：从发送到浏览器收到后台 done 事件的毫秒数，表示完整回复已接收，不是服务端模型的精确完成时刻。
 - display_finished_ms：从发送到最后一个字符提交到页面的毫秒数。
 - wait_ms：等于 first_visible_ms，即用户首次等到文字的时长。
-- display_ms：display_finished_ms − first_visible_ms，包含打字、后续流式内容等待和第8轮中途停顿。
+- display_ms：display_finished_ms − first_visible_ms，包含打字、后续流式内容等待和第5轮中途停顿。
 - total_ms：等于 display_finished_ms。
 - planned_delay_ms：本轮开头设定等待，快速0，慢速7000。
 - char_interval_ms：设定字符间隔，当前40。
 - events_json：等待开始、首字、收到完整回复、显示完成、中途停顿开始/结束、页面隐藏/恢复、中断及错误的相对时间。
-- round_number：第1–8轮；turn_id：每次发送唯一编号；sequence：快照序号，防止乱序请求覆盖最新记录。
+- round_number：第1–5轮；turn_id：每次发送唯一编号；sequence：快照序号，防止乱序请求覆盖最新记录。
 - status：waiting / displaying / completed / interrupted / error。
 - recorded_at：记录首次写入服务端的时间。
 

@@ -180,7 +180,7 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [isSupport, setIsSupport] = useState(() => loadSession()?.stance === "support");
   const [aiRoundCount, setAiRoundCount] = useState(0);
-  const [maxRounds, setMaxRounds] = useState(8);
+  const [maxRounds, setMaxRounds] = useState(5);
   const [chatFinished, setChatFinished] = useState(false);
   const [experimentFinished, setExperimentFinished] = useState(false);
   const [completionCode, setCompletionCode] = useState<string | null>(null);

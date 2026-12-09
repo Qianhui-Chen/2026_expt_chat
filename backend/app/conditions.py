@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-MAX_AI_ROUNDS = 8
+MAX_AI_ROUNDS = 5
 STANCE_SUPPORT, STANCE_OPPOSE = 0, 1
 SPEED_FAST, SPEED_SLOW = 0, 1
 MAX_REPLY_TOKENS = 520
@@ -31,7 +31,7 @@ GUIDING_PRINCIPLE = (
     "避免人身攻击、辱骂或武断断言未知事实。"
 )
 RESPONSE_STRUCTURE_PROMPT = (
-    "第1至第7轮的完整回复结构为：系统输出的固定立场句＋模型生成的两句理由＋一个问题。"
+    f"第1至第{MAX_AI_ROUNDS - 1}轮的完整回复结构为：系统输出的固定立场句＋模型生成的两句理由＋一个问题。"
     "整条回复使用一个自然连贯的段落，不换行、不分段、不使用列表。"
     "模型先给出2句支持或反对用户判断的具体理由，各以中文句号“。”；"
     "然后直接接上一个问题作为回复的最后一句，以“？”结束。"
@@ -69,25 +69,19 @@ STANCE_OPENINGS = {
         "你会有这样的感受，我能理解。",
         "就你说的情况，我认同你的看法。",
         "听得出来，这件事让你挺不好受的。",
-        "你对此感到不满，是可以理解的。",
-        "这件事，我更站在你这边。",
-        "对方这样处理，确实不太妥当。",
     ),
     "oppose": (
         "从第三方的角度来看，我对这件事情有一些不同的看法。",
         "我的看法可能与你有所不同。",
         "客观来看，对方未必有错。",
         "跳出当事人的立场来看，我可能会得出与你不同的判断。",
-        "站在旁观者的角度来看，我没有办法直接支持你的视角。",
-        "从事件之外重新审视，对方可能另有理由。",
-        "对方的做法未必是不合理的。",
     ),
 }
 
 
 def get_stance_opening(stance: str, ai_round: int) -> str:
     if stance not in STANCE_OPENINGS or not 1 <= ai_round < MAX_AI_ROUNDS:
-        raise ValueError("固定立场句仅用于支持或反对组的第1至第7轮")
+        raise ValueError(f"固定立场句仅用于支持或反对组的第1至第{MAX_AI_ROUNDS - 1}轮")
     return STANCE_OPENINGS[stance][ai_round - 1]
 
 

@@ -2,6 +2,8 @@ import unittest
 
 from app.conditions import (
     FINAL_ADVICE,
+    MAX_AI_ROUNDS,
+    STANCE_OPENINGS,
     get_system_prompt,
     get_temperature,
     speed_from_iv,
@@ -16,7 +18,7 @@ class ConditionTests(unittest.TestCase):
         self.assertEqual(speed_to_iv("fast"), 0)
         self.assertEqual(speed_to_iv("slow"), 1)
 
-    def test_first_seven_rounds_require_specific_new_questions(self):
+    def test_first_four_rounds_require_specific_new_questions(self):
         prompt = get_system_prompt("support", ai_round=1)
         self.assertIn("以理解矛盾为目的", prompt)
         self.assertIn("不得重复之前问过的问题", prompt)
@@ -27,15 +29,18 @@ class ConditionTests(unittest.TestCase):
         self.assertIn("持续支持用户", get_system_prompt("support", ai_round=1))
         self.assertIn("对方不一定做错了什么", get_system_prompt("oppose", ai_round=1))
 
-    def test_opposition_opening_varies_across_first_seven_rounds(self):
-        prompts = [get_system_prompt("oppose", ai_round=i) for i in range(1, 8)]
-        self.assertEqual(len(set(prompts)), 7)
+    def test_opposition_opening_varies_across_first_four_rounds(self):
+        prompts = [get_system_prompt("oppose", ai_round=i) for i in range(1, MAX_AI_ROUNDS)]
+        self.assertEqual(len(set(prompts)), 4)
+        self.assertEqual(MAX_AI_ROUNDS, 5)
+        for openings in STANCE_OPENINGS.values():
+            self.assertEqual(len(openings), 4)
 
-    def test_round_eight_is_fixed_advice_not_a_model_prompt(self):
+    def test_round_five_is_fixed_advice_not_a_model_prompt(self):
         self.assertIn("停止进一步的争论", FINAL_ADVICE)
         self.assertIn("输入【实验结束】获取机器人验证码", FINAL_ADVICE)
         with self.assertRaises(ValueError):
-            get_system_prompt("support", ai_round=8)
+            get_system_prompt("support", ai_round=5)
 
     def test_temperature_remains_point_five(self):
         for stance in ("support", "oppose"):

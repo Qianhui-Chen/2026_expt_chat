@@ -23,7 +23,7 @@ export default function ExperimentInfoPage() {
       <div className="experiment-info-card">
         <h1>实验说明</h1>
         <div className="experiment-info-copy">
-          <p>实验一共8轮对话。</p>
+          <p>实验一共5轮对话。</p>
           <p>聊天机器人会首先询问你和合作者矛盾的发生过程，随后给出处理建议；</p>
           <p>请勿讨论实验话题以外的内容。</p>
           <p>对话结束后，聊天机器人会给出带有数字和字母的代码，请复制并且粘贴到问卷中。</p>
