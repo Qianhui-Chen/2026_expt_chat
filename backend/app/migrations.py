@@ -111,6 +111,11 @@ def run_migrations() -> None:
     dialect = engine.dialect.name
 
     with engine.begin() as conn:
+        if "entry_code" not in columns:
+            conn.execute(text("ALTER TABLE user_sessions ADD COLUMN entry_code INTEGER"))
+            # Only IDs created by the current entry-code format are recoverable.
+            conn.execute(text("UPDATE user_sessions SET entry_code = CAST(SUBSTR(user_id, 1, 1) AS INTEGER) "
+                              "WHERE SUBSTR(user_id, 1, 2) IN ('1-', '2-', '3-', '4-')"))
         if "attempt_number" not in columns:
             conn.execute(
                 text(
@@ -156,6 +161,15 @@ def run_migrations() -> None:
             if dialect == "postgresql":
                 conn.execute(text("ALTER TABLE user_sessions ALTER COLUMN fill_date SET NOT NULL"))
 
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_completion_code_new_format "
+                          "ON user_sessions (completion_code) WHERE completion_code LIKE 'CB_-____'"))
+
+        columns = _table_columns(inspect(conn), "user_sessions")
+        for new_name, old_name in (("stance", "emotion"), ("reply_speed", "position"),
+                                   ("stance_label", "emotion_label"),
+                                   ("reply_speed_label", "position_label")):
+            if new_name in columns and old_name not in columns:
+                conn.execute(text(f"ALTER TABLE user_sessions RENAME COLUMN {new_name} TO {old_name}"))
         columns = _table_columns(inspect(conn), "user_sessions")
         if "emotion_label" not in columns and "emotion" in columns:
             conn.execute(text("ALTER TABLE user_sessions RENAME COLUMN emotion TO emotion_label"))
@@ -257,6 +271,7 @@ def run_migrations() -> None:
 
         if dialect == "sqlite":
             if _sqlite_user_id_has_solo_unique(conn):
-                _rebuild_user_sessions_sqlite(conn)
+                raise RuntimeError("旧数据库存在 user_id 单列唯一约束，需要先备份并手动迁移，避免重建时丢失数据")
         elif dialect == "postgresql":
             _migrate_postgres_user_sessions(conn, inspector)
+

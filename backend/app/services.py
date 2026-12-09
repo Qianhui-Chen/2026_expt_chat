@@ -1,11 +1,13 @@
 import json
 import re
+import secrets
 import time
 import uuid
 from collections.abc import Generator, Iterator
 
 from openai import APIConnectionError, APIError, APITimeoutError, AuthenticationError, OpenAI
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.conditions import (
     FINAL_ADVICE,
@@ -37,10 +39,10 @@ PLACEHOLDER_API_KEYS = frozenset(
 MOCK_STREAM_CHAR_DELAY_SEC = 0.025
 
 _ENTRY_CODE_CONDITIONS = {
-    "1": ("support", "fast", "CB001"),
-    "2": ("support", "slow", "CB002"),
-    "3": ("oppose", "fast", "CB003"),
-    "4": ("oppose", "slow", "CB004"),
+    "1": ("support", "fast"),
+    "2": ("support", "slow"),
+    "3": ("oppose", "fast"),
+    "4": ("oppose", "slow"),
 }
 
 _OPPOSE_CHALLENGE_INJECTION = (
@@ -114,21 +116,32 @@ def start_session_from_entry_code(
     normalized = entry_code.strip()
     if normalized not in _ENTRY_CODE_CONDITIONS:
         raise ValueError("系统代码无效，请输入 1、2、3 或 4")
-    stance, reply_speed, completion_code = _ENTRY_CODE_CONDITIONS[normalized]
-
-    session = UserSession(
-        user_id=f"{normalized}-{uuid.uuid4().hex[:20]}",
-        completion_code=completion_code,
-        emotion=stance_to_iv(stance),
-        position=speed_to_iv(reply_speed),
-        emotion_label=stance,
-        position_label=reply_speed,
-        attempt_number=1,
-    )
-    db.add(session)
-    db.commit()
-    db.refresh(session)
-    return session, session_condition(session)
+    stance, reply_speed = _ENTRY_CODE_CONDITIONS[normalized]
+    candidates = list(range(10000))
+    secrets.SystemRandom().shuffle(candidates)
+    for number in candidates:
+        completion_code = f"CB{normalized}-{number:04d}"
+        session = UserSession(
+            user_id=f"{normalized}-{uuid.uuid4().hex[:20]}",
+            entry_code=int(normalized),
+            completion_code=completion_code,
+            emotion=stance_to_iv(stance),
+            position=speed_to_iv(reply_speed),
+            emotion_label=stance,
+            position_label=reply_speed,
+            attempt_number=1,
+        )
+        db.add(session)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            if db.query(UserSession.id).filter_by(completion_code=completion_code).first() is None:
+                raise
+            continue
+        db.refresh(session)
+        return session, session_condition(session)
+    raise ValueError("该实验组的四位验证码已用完")
 
 
 def _temperature_for_session(session: UserSession, ai_round: int) -> float:

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -15,19 +16,21 @@ class SessionStartTests(unittest.TestCase):
 
     def test_entry_codes_map_to_requested_conditions(self):
         expected = {
-            "1": ("support", "fast", "CB001"),
-            "2": ("support", "slow", "CB002"),
-            "3": ("oppose", "fast", "CB003"),
-            "4": ("oppose", "slow", "CB004"),
+            "1": ("support", "fast"),
+            "2": ("support", "slow"),
+            "3": ("oppose", "fast"),
+            "4": ("oppose", "slow"),
         }
         with self.Session() as db:
             for entry_code, condition_values in expected.items():
                 session, condition = start_session_from_entry_code(db, entry_code)
+                self.assertEqual(session.entry_code, int(entry_code))
                 self.assertEqual(
-                    (condition.stance, condition.reply_speed, condition.completion_code),
+                    (condition.stance, condition.reply_speed),
                     condition_values,
                 )
-                self.assertEqual(resolve_completion_code(db, session), condition_values[2])
+                self.assertRegex(condition.completion_code, rf"^CB{entry_code}-[0-9]{{4}}$")
+                self.assertEqual(resolve_completion_code(db, session), condition.completion_code)
 
     def test_multiple_people_can_use_the_same_entry_code(self):
         with self.Session() as db:
@@ -36,8 +39,16 @@ class SessionStartTests(unittest.TestCase):
             first_id, second_id = first.user_id, second.user_id
             first_code, second_code = first.completion_code, second.completion_code
         self.assertNotEqual(first_id, second_id)
-        self.assertEqual(first_code, "CB001")
-        self.assertEqual(second_code, "CB001")
+        self.assertNotEqual(first_code, second_code)
+        self.assertRegex(first_code, r"^CB1-[0-9]{4}$")
+        self.assertRegex(second_code, r"^CB1-[0-9]{4}$")
+
+    def test_collision_retries_and_preserves_leading_zeroes(self):
+        with patch("app.services.secrets.SystemRandom.shuffle"), self.Session() as db:
+            first, _ = start_session_from_entry_code(db, "2")
+            second, _ = start_session_from_entry_code(db, "2")
+            self.assertEqual(first.completion_code, "CB2-0000")
+            self.assertEqual(second.completion_code, "CB2-0001")
 
     def test_invalid_entry_code_is_rejected(self):
         with self.Session() as db, self.assertRaises(ValueError):

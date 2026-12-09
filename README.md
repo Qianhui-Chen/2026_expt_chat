@@ -50,16 +50,16 @@ npm run dev
 
 浏览器打开：http://localhost:5173（默认进入 `#/instruction`）
 
-### Vercel 部署
+### 服务器部署
 
-仓库根目录的 `vercel.json` 会构建 `frontend`，并将 `/api/*` 和 `/health` 转发到 `api/index.py` 中的 FastAPI 应用。Vercel 项目需要配置以下生产环境变量：
+前端可使用 `npm run build` 构建，后端可使用 Uvicorn 启动。服务器需要配置以下环境变量：
 
 - `DEEPSEEK_API_KEY`：DeepSeek API Key。
-- `DATABASE_URL`：持久化 PostgreSQL 连接串。Vercel Functions 不能使用项目内的 SQLite 文件保存正式实验数据。
+- `DATABASE_URL`：实验数据库的持久化连接串，例如朋友提供的 PostgreSQL 连接串。
 - `DEEPSEEK_MODEL`：可选，默认 `deepseek-chat`。
 - `DEEPSEEK_BASE_URL`：可选，默认 `https://api.deepseek.com`。
 
-Vercel 项目的 Root Directory 应保持为仓库根目录。添加或修改环境变量后需要重新部署。
+前后端分别部署时，构建前端时设置 `VITE_API_BASE_URL` 为后端地址，并设置后端 `CORS_ORIGINS` 为前端地址。同源部署时，将 `/api` 请求转发到后端。后端默认在启动时建表和执行迁移；如需由管理员单独处理，可设置 `RUN_DB_MIGRATIONS=false`。
 
 ## 实验条件与完成代码
 
@@ -67,10 +67,12 @@ Vercel 项目的 Root Directory 应保持为仓库根目录。添加或修改环
 
 | 系统代码 | 立场 | 回复速度 | 机器人验证码 |
 |----------|------|----------|--------------|
-| 1 | 支持 | 快速 | CB001 |
-| 2 | 支持 | 慢速 | CB002 |
-| 3 | 反对 | 快速 | CB003 |
-| 4 | 反对 | 慢速 | CB004 |
+| 1 | 支持 | 快速 | CB1-四位随机数 |
+| 2 | 支持 | 慢速 | CB2-四位随机数 |
+| 3 | 反对 | 快速 | CB3-四位随机数 |
+| 4 | 反对 | 慢速 | CB4-四位随机数 |
+
+每次会话生成唯一的完整验证码，四位数可包含前导零。每组最多 10,000 个号码。旧数据库需要运行迁移以创建验证码唯一索引。
 
 流程：#/instruction（系统代码输入页）→ #/chat（先描述矛盾，再正式聊天）。第 5 轮后输入任意内容，聊天记录中直接显示机器人验证码。
 
@@ -82,7 +84,7 @@ SQLite 默认保存在 `backend/experiment.db`。
 
 ### 为什么自变量在 `user_sessions` 而不是 `chat_messages`？
 
-emotion 与 position 两个历史数据库列现在分别保存立场和回复速度，它们是**被试层面**（between-subjects）的自变量。chat_messages 通过 session_id 关联到同一会话。
+emotion 与 position 分别保存立场和回复速度的数字编码，它们是**被试层面**（between-subjects）的自变量。chat_messages 通过 session_id 关联到同一会话。
 
 ### 表结构概要
 
@@ -91,11 +93,12 @@ emotion 与 position 两个历史数据库列现在分别保存立场和回复�
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `id` | INTEGER | 会话主键（`session_token`） |
-| completion_code | TEXT | 机器人验证码：CB001–CB004 |
+| `entry_code` | INTEGER | 被试输入的问卷随机数（1–4）；无法从旧记录确定时为空 |
+| completion_code | TEXT | 机器人验证码，例如 CB2-0047 |
 | **emotion** | **INTEGER** | **立场：0 = support，1 = oppose** |
 | **position** | **INTEGER** | **回复速度：0 = fast，1 = slow** |
-| emotion_label | TEXT | 内部用：support / oppose |
-| position_label | TEXT | 内部用：fast / slow |
+| emotion_label | TEXT | 立场：support / oppose |
+| position_label | TEXT | 速度：fast / slow |
 | `fill_date` | DATE | 被试开始填写、创建 session 当天的日期 |
 | `ai_round_count` | INTEGER | AI 回复轮数 |
 | `chat_finished` | INTEGER | 聊天是否结束 |

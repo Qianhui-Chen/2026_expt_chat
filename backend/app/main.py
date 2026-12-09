@@ -10,11 +10,11 @@ from app.routes import router
 
 
 def _should_run_schema_setup() -> bool:
-    """避免 Vercel 冷启动时反复检查和迁移已经存在的 Neon 数据库。"""
+    """Allow operators to disable automatic schema setup when needed."""
     override = os.getenv("RUN_DB_MIGRATIONS")
     if override is not None:
         return override.strip().lower() in {"1", "true", "yes", "on"}
-    return not bool(os.getenv("VERCEL"))
+    return True
 
 
 if _should_run_schema_setup():

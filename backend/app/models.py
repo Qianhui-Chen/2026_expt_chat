@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -8,10 +8,16 @@ from app.database import Base
 
 class UserSession(Base):
     __tablename__ = "user_sessions"
-    __table_args__ = (UniqueConstraint("user_id", "attempt_number", name="uq_user_attempt"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "attempt_number", name="uq_user_attempt"),
+        Index("uq_completion_code_new_format", "completion_code", unique=True,
+              sqlite_where=text("completion_code LIKE 'CB_-____'"),
+              postgresql_where=text("completion_code LIKE 'CB_-____'")),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     user_id: Mapped[str] = mapped_column(String(32), index=True)
+    entry_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
     attempt_number: Mapped[int] = mapped_column(Integer, default=1)
     emotion: Mapped[int] = mapped_column(Integer)
     position: Mapped[int] = mapped_column(Integer)
