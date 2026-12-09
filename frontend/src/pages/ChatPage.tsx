@@ -151,6 +151,7 @@ type ChatMessageItem = {
 
 const MAX_INTRO_LENGTH = 80;
 const TYPEWRITER_DELAY_MS = 40;
+const SLOW_PERIOD_PAUSE_MS = 180;
 const RESPONSE_PAUSE_MS = 7000;
 const FINAL_PARAGRAPH_PAUSE_MS = 6000;
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -341,7 +342,9 @@ export default function ChatPage() {
       for (const char of Array.from(text)) {
         appendAssistantTokens(char);
         await new Promise<void>((resolve) => {
-          window.setTimeout(resolve, TYPEWRITER_DELAY_MS);
+          window.setTimeout(resolve, TYPEWRITER_DELAY_MS + (
+            session.reply_speed === "slow" && char === "。" ? SLOW_PERIOD_PAUSE_MS : 0
+          ));
         });
       }
     };
