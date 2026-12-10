@@ -515,7 +515,7 @@ export default function ChatPage() {
         <div className="chat-main">
         <div className="chat-intro">
           <span className="study-avatar study-avatar--intro" aria-hidden="true">C</span>
-          <h1 className="chat-intro-title">请简要描述这次合作矛盾的经过，以及您的感受</h1>
+          <h1 className="chat-intro-title">请简要描述您和合作者发生矛盾的经过，以及您的感受</h1>
           <div className="chat-input-bar chat-intro-input-bar">
             <textarea
               ref={textareaRef}
