@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-MAX_AI_ROUNDS = 5
+MAX_AI_ROUNDS = 4
 STANCE_SUPPORT, STANCE_OPPOSE = 0, 1
 SPEED_FAST, SPEED_SLOW = 0, 1
 MAX_REPLY_TOKENS = 520

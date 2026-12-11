@@ -151,9 +151,7 @@ type ChatMessageItem = {
 
 const MAX_INTRO_LENGTH = 80;
 const TYPEWRITER_DELAY_MS = 30;
-const SLOW_PERIOD_PAUSE_MS = 1500;
 const RESPONSE_PAUSE_MS = 6000;
-const FINAL_PARAGRAPH_PAUSE_MS = 6000;
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -181,7 +179,7 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [isSupport, setIsSupport] = useState(() => loadSession()?.stance === "support");
   const [aiRoundCount, setAiRoundCount] = useState(0);
-  const [maxRounds, setMaxRounds] = useState(5);
+  const [maxRounds, setMaxRounds] = useState(4);
   const [chatFinished, setChatFinished] = useState(false);
   const [experimentFinished, setExperimentFinished] = useState(false);
   const [completionCode, setCompletionCode] = useState<string | null>(null);
@@ -349,9 +347,7 @@ export default function ChatPage() {
       for (const char of Array.from(text)) {
         appendAssistantTokens(char);
         await new Promise<void>((resolve) => {
-          window.setTimeout(resolve, TYPEWRITER_DELAY_MS + (
-            session.reply_speed === "slow" && char === "。" ? SLOW_PERIOD_PAUSE_MS : 0
-          ));
+          window.setTimeout(resolve, TYPEWRITER_DELAY_MS);
         });
       }
     };
@@ -365,20 +361,6 @@ export default function ChatPage() {
     };
 
     const typeReplyWithTiming = async (text: string) => {
-      if (nextRound === maxRounds) {
-        if (session.reply_speed === "fast") {
-          await typeAssistantText(text);
-          return;
-        }
-        const splitAt = text.indexOf("\n\n");
-        const firstPart = splitAt >= 0 ? text.slice(0, splitAt) : text;
-        const remaining = splitAt >= 0 ? text.slice(splitAt) : "";
-        await pause(Math.max(0, RESPONSE_PAUSE_MS - (performance.now() - sentAt)));
-        await typeAssistantText(firstPart);
-        await pause(FINAL_PARAGRAPH_PAUSE_MS);
-        if (remaining) await typeAssistantText(remaining);
-        return;
-      }
       if (!startedTyping && session.reply_speed === "slow") {
         await pause(Math.max(0, RESPONSE_PAUSE_MS - (performance.now() - sentAt)));
       }

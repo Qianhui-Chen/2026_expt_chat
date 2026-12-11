@@ -47,7 +47,7 @@ class TimingEvent(BaseModel):
 class ReplyTimingRequest(BaseModel):
     session_token: int
     turn_id: str = Field(min_length=1, max_length=36)
-    # 保留旧8轮版本延迟上报的兼容性；新会话实际只产生1至5轮。
+    # 保留旧版本延迟上报的兼容性；新会话实际只产生1至4轮。
     round_number: int = Field(ge=1, le=8)
     sequence: int = Field(ge=1)
     status: Literal["waiting", "displaying", "completed", "interrupted", "error"]

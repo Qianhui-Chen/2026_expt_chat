@@ -222,7 +222,7 @@ def finalize_assistant_message(
         round_number=next_round,
     )
     session.ai_round_count = next_round
-    # 最后一轮建议之后仍允许用户提交一次任意回复；该回复用于领取验证码。
+    # 第四轮建议之后仍允许用户提交一次任意回复；该回复用于领取验证码。
     finished = False
 
     db.add(ai_msg)
