@@ -11,7 +11,7 @@
 - wait_ms：等于 first_visible_ms，即用户首次等到文字的时长。
 - display_ms：display_finished_ms − first_visible_ms，包含打字、后续流式内容等待和第5轮中途停顿。
 - total_ms：等于 display_finished_ms。
-- planned_delay_ms：本轮开头设定等待，快速0，慢速5000。
+- planned_delay_ms：本轮开头设定等待，快速0，慢速6000。
 - char_interval_ms：设定字符间隔，当前40。
 - 慢速组在每个中文句号“。”后额外停顿 1500 毫秒；该停顿包含在 display_ms 和 total_ms 的实测时间中，不计入 char_interval_ms。
 - events_json：等待开始、首字、收到完整回复、显示完成、中途停顿开始/结束、页面隐藏/恢复、中断及错误的相对时间。
