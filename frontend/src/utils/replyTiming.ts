@@ -1,4 +1,5 @@
 import { apiUrl } from "./apiUrl";
+import { createTurnId } from "./turnId";
 
 type TimingEventName = "waiting_started" | "first_visible" | "generation_finished" |
   "display_finished" | "pause_started" | "pause_finished" | "hidden" | "visible" | "interrupted" | "error";
@@ -55,7 +56,7 @@ export class ReplyTimingTracker {
   constructor(session: number, round: number, key: string, delay: number, interval: number) {
     this.key = key;
     this.payload = {
-      session_token: session, turn_id: crypto.randomUUID(), round_number: round,
+      session_token: session, turn_id: createTurnId(), round_number: round,
       sequence: 0, status: "waiting", sent_at: new Date().toISOString(),
       first_visible_ms: null, generation_finished_ms: null, display_finished_ms: null,
       planned_delay_ms: delay, char_interval_ms: interval, events: [],

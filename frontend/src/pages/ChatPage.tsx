@@ -151,8 +151,8 @@ type ChatMessageItem = {
 
 const MAX_INTRO_LENGTH = 80;
 const TYPEWRITER_DELAY_MS = 40;
-const SLOW_PERIOD_PAUSE_MS = 1800;
-const RESPONSE_PAUSE_MS = 7000;
+const SLOW_PERIOD_PAUSE_MS = 1000;
+const RESPONSE_PAUSE_MS = 5000;
 const FINAL_PARAGRAPH_PAUSE_MS = 6000;
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
@@ -313,10 +313,17 @@ export default function ChatPage() {
 
     const optimisticUserKey = `u-pending-${Date.now()}`;
     const streamingAiKey = `a-stream-${Date.now()}`;
-    const tracker = completingExperiment ? null : new ReplyTimingTracker(
-      session.session_token, nextRound, streamingAiKey,
-      session.reply_speed === "slow" ? RESPONSE_PAUSE_MS : 0, TYPEWRITER_DELAY_MS,
-    );
+    let tracker: ReplyTimingTracker | null = null;
+    if (!completingExperiment) {
+      try {
+        tracker = new ReplyTimingTracker(
+          session.session_token, nextRound, streamingAiKey,
+          session.reply_speed === "slow" ? RESPONSE_PAUSE_MS : 0, TYPEWRITER_DELAY_MS,
+        );
+      } catch (err) {
+        console.error("无法初始化回复时间记录，本轮将不会记录时间", err);
+      }
+    }
     timingRef.current = tracker;
     renderedLengthRef.current = 0;
     let startedStream = false;
