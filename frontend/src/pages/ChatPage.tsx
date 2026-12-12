@@ -150,8 +150,9 @@ type ChatMessageItem = {
 };
 
 const MAX_INTRO_LENGTH = 80;
-const TYPEWRITER_DELAY_MS = 30;
-const RESPONSE_PAUSE_MS = 8500;
+const FAST_TYPEWRITER_DELAY_MS = 30;
+const SLOW_TYPEWRITER_DELAY_MS = 50;
+const RESPONSE_PAUSE_MS = 9000;
 const FIRST_PERIOD_PAUSE_MS = 1500;
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
@@ -303,6 +304,7 @@ export default function ChatPage() {
     const completingExperiment = aiRoundCount >= maxRounds;
     const nextRound = aiRoundCount + 1;
     const sentAt = performance.now();
+    const typewriterDelay = session.reply_speed === "slow" ? SLOW_TYPEWRITER_DELAY_MS : FAST_TYPEWRITER_DELAY_MS;
 
     const hasUserMessages = messages.some((item) => item.role === "user");
     if (!hasUserMessages && trimmed.length > MAX_INTRO_LENGTH) {
@@ -317,7 +319,7 @@ export default function ChatPage() {
       try {
         tracker = new ReplyTimingTracker(
           session.session_token, nextRound, streamingAiKey,
-          session.reply_speed === "slow" ? RESPONSE_PAUSE_MS : 0, TYPEWRITER_DELAY_MS,
+          session.reply_speed === "slow" ? RESPONSE_PAUSE_MS : 0, typewriterDelay,
         );
       } catch (err) {
         console.error("无法初始化回复时间记录，本轮将不会记录时间", err);
@@ -349,7 +351,7 @@ export default function ChatPage() {
       for (const char of Array.from(text)) {
         appendAssistantTokens(char);
         await new Promise<void>((resolve) => {
-          window.setTimeout(resolve, TYPEWRITER_DELAY_MS);
+          window.setTimeout(resolve, typewriterDelay);
         });
         if (session.reply_speed === "slow" && char === "。" && ++displayedPeriods <= 2) {
           tracker?.mark("pause_started");

@@ -12,7 +12,7 @@
 - display_ms：display_finished_ms − first_visible_ms，包含逐字显示及后续流式内容等待。
 - total_ms：等于 display_finished_ms。
 - planned_delay_ms：本轮开头设定等待，快速0，慢速8500。
-- char_interval_ms：设定字符间隔，当前30。
+- char_interval_ms：设定字符间隔，快速组30、慢速组50。
 - 慢速组每轮前两个中文句号后各额外停顿1500毫秒，计入 display_ms 和 total_ms，不计入 char_interval_ms。
 - events_json：等待开始、首字、收到完整回复、显示完成、中途停顿开始/结束、页面隐藏/恢复、中断及错误的相对时间。
 - round_number：第1–4轮；turn_id：每次发送唯一编号；sequence：快照序号，防止乱序请求覆盖最新记录。
