@@ -151,7 +151,8 @@ type ChatMessageItem = {
 
 const MAX_INTRO_LENGTH = 80;
 const TYPEWRITER_DELAY_MS = 30;
-const RESPONSE_PAUSE_MS = 6000;
+const RESPONSE_PAUSE_MS = 8500;
+const FIRST_PERIOD_PAUSE_MS = 1500;
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -327,6 +328,7 @@ export default function ChatPage() {
     let startedStream = false;
     let startedTyping = false;
     let typingPromise: Promise<void> = Promise.resolve();
+    let displayedPeriods = 0;
 
     const appendAssistantTokens = (delta: string) => {
       setMessages((prev) =>
@@ -349,6 +351,11 @@ export default function ChatPage() {
         await new Promise<void>((resolve) => {
           window.setTimeout(resolve, TYPEWRITER_DELAY_MS);
         });
+        if (session.reply_speed === "slow" && char === "。" && ++displayedPeriods <= 2) {
+          tracker?.mark("pause_started");
+          await new Promise<void>((resolve) => window.setTimeout(resolve, FIRST_PERIOD_PAUSE_MS));
+          tracker?.mark("pause_finished");
+        }
       }
     };
 
