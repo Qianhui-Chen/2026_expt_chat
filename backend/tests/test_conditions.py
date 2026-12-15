@@ -37,7 +37,7 @@ class ConditionTests(unittest.TestCase):
             self.assertEqual(len(openings), 4)
 
     def test_round_four_is_fixed_advice_not_a_model_prompt(self):
-        self.assertIn("停止进一步的争论", FINAL_ADVICE)
+        self.assertIn("主动沟通", FINAL_ADVICE)
         self.assertIn("输入【实验结束】获取机器人验证码", FINAL_ADVICE)
         with self.assertRaises(ValueError):
             get_system_prompt("support", ai_round=4)
