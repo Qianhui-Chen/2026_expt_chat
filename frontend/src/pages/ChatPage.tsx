@@ -150,10 +150,12 @@ type ChatMessageItem = {
 };
 
 const MAX_INTRO_LENGTH = 80;
-const FAST_TYPEWRITER_DELAY_MS = 15;
+const FAST_TYPEWRITER_DELAY_MS = 20;
 const SLOW_TYPEWRITER_DELAY_MS = 55;
-const RESPONSE_PAUSE_MS = 6500;
-const FIRST_PERIOD_PAUSE_MS = 1500;
+const FAST_RESPONSE_PAUSE_MS = 0;
+const SLOW_RESPONSE_PAUSE_MS = 6500;
+const FIRST_PERIOD_PAUSE_MS = 3000;
+const SECOND_PERIOD_PAUSE_MS = 1500;
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -305,6 +307,7 @@ export default function ChatPage() {
     const nextRound = aiRoundCount + 1;
     const sentAt = performance.now();
     const typewriterDelay = session.reply_speed === "slow" ? SLOW_TYPEWRITER_DELAY_MS : FAST_TYPEWRITER_DELAY_MS;
+    const responsePause = session.reply_speed === "slow" ? SLOW_RESPONSE_PAUSE_MS : FAST_RESPONSE_PAUSE_MS;
 
     const hasUserMessages = messages.some((item) => item.role === "user");
     if (!hasUserMessages && trimmed.length > MAX_INTRO_LENGTH) {
@@ -319,7 +322,7 @@ export default function ChatPage() {
       try {
         tracker = new ReplyTimingTracker(
           session.session_token, nextRound, streamingAiKey,
-          session.reply_speed === "slow" ? RESPONSE_PAUSE_MS : 0, typewriterDelay,
+          responsePause, typewriterDelay,
         );
       } catch (err) {
         console.error("无法初始化回复时间记录，本轮将不会记录时间", err);
@@ -355,13 +358,14 @@ export default function ChatPage() {
         });
         if (session.reply_speed === "slow" && char === "。" && ++displayedPeriods <= 2) {
           tracker?.mark("pause_started");
-          await new Promise<void>((resolve) => window.setTimeout(resolve, FIRST_PERIOD_PAUSE_MS));
+          const duration = displayedPeriods === 1 ? FIRST_PERIOD_PAUSE_MS : SECOND_PERIOD_PAUSE_MS;
+          await new Promise<void>((resolve) => window.setTimeout(resolve, duration));
           tracker?.mark("pause_finished");
         }
       }
     };
 
-    const pause = async (duration = RESPONSE_PAUSE_MS) => {
+    const pause = async (duration: number) => {
       tracker?.mark("pause_started");
       setMessages((prev) => prev.map((item) => item.key === streamingAiKey
         ? { ...item, isWaiting: true, isStreaming: false } : item));
@@ -370,8 +374,8 @@ export default function ChatPage() {
     };
 
     const typeReplyWithTiming = async (text: string) => {
-      if (!startedTyping && session.reply_speed === "slow") {
-        await pause(Math.max(0, RESPONSE_PAUSE_MS - (performance.now() - sentAt)));
+      if (!startedTyping && responsePause > 0) {
+        await pause(Math.max(0, responsePause - (performance.now() - sentAt)));
       }
       startedTyping = true;
       await typeAssistantText(text);
