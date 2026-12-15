@@ -150,8 +150,8 @@ type ChatMessageItem = {
 };
 
 const MAX_INTRO_LENGTH = 80;
-const FAST_TYPEWRITER_DELAY_MS = 20;
-const SLOW_TYPEWRITER_DELAY_MS = 60;
+const FAST_TYPEWRITER_DELAY_MS = 15;
+const SLOW_TYPEWRITER_DELAY_MS = 55;
 const RESPONSE_PAUSE_MS = 6500;
 const FIRST_PERIOD_PAUSE_MS = 1500;
 async function copyTextToClipboard(text: string): Promise<boolean> {
