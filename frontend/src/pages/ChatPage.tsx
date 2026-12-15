@@ -154,7 +154,7 @@ const FAST_TYPEWRITER_DELAY_MS = 20;
 const SLOW_TYPEWRITER_DELAY_MS = 55;
 const FAST_RESPONSE_PAUSE_MS = 0;
 const SLOW_RESPONSE_PAUSE_MS = 6500;
-const FIRST_PERIOD_PAUSE_MS = 3000;
+const FIRST_PERIOD_PAUSE_MS = 5000;
 const SECOND_PERIOD_PAUSE_MS = 1500;
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
